@@ -36,13 +36,15 @@ class GameSurfaceView @JvmOverloads constructor(
 ) : SurfaceView(context, attrs), SurfaceHolder.Callback {
 
     val settings = SettingsManager(context)
+    private val engineLock = Any()
     var engine: GameEngine = GameEngine(
         character = settings.selectedCharacter,
-        startingLives = settings.difficulty.startingLives
+        startingLives = settings.difficulty.startingLives,
+        enableAudio = false
     )
 
     var showControls: Boolean = true
-    var paused: Boolean = false
+    @Volatile var paused: Boolean = false
     var onPauseRequested: (() -> Unit)? = null
 
     private var renderThread: Thread? = null
@@ -70,6 +72,8 @@ class GameSurfaceView @JvmOverloads constructor(
     // Reusable Paints
     private val bgPaint = Paint()
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val controlPath = android.graphics.Path()
+    private val controlRect = RectF()
     private val hudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         typeface = Typeface.MONOSPACE
@@ -102,9 +106,17 @@ class GameSurfaceView @JvmOverloads constructor(
     }
 
     fun attachEngine(newEngine: GameEngine, enableControls: Boolean) {
-        engine = newEngine
-        showControls = enableControls
-        engine.onHaptic = { triggerHaptic() }
+        synchronized(engineLock) {
+            engine = newEngine
+            showControls = enableControls
+            engine.onHaptic = { triggerHaptic() }
+        }
+    }
+
+    fun updateEngine(block: (GameEngine) -> Unit) {
+        synchronized(engineLock) {
+            block(engine)
+        }
     }
 
     private fun triggerHaptic() {
@@ -305,11 +317,13 @@ class GameSurfaceView @JvmOverloads constructor(
                 accumulator += frameSec
                 val vpTiles = computeViewportTilesWidth(width.toFloat(), height.toFloat())
                 mergeInputs()
-                var subSteps = 0
-                while (accumulator >= fixedDt && subSteps < 4) {
-                    engine.step(fixedDt, combinedInput, vpTiles)
-                    accumulator -= fixedDt
-                    subSteps++
+                synchronized(engineLock) {
+                    var subSteps = 0
+                    while (accumulator >= fixedDt && subSteps < 4) {
+                        engine.step(fixedDt, combinedInput, vpTiles)
+                        accumulator -= fixedDt
+                        subSteps++
+                    }
                 }
             }
 
@@ -321,7 +335,11 @@ class GameSurfaceView @JvmOverloads constructor(
 
             if (canvas != null) {
                 try {
-                    renderFrame(canvas)
+                    synchronized(engineLock) {
+                        renderFrame(canvas)
+                    }
+                } catch (_: Throwable) {
+                    // Guard against transient Surface teardown races
                 } finally {
                     try {
                         holder.unlockCanvasAndPost(canvas)
@@ -951,76 +969,272 @@ class GameSurfaceView @JvmOverloads constructor(
     private fun drawTouchControls(canvas: Canvas) {
         val baseOpacity = settings.buttonOpacity
         val isRaised = settings.controlLayout == ControlLayoutMode.RAISED_STAGE
-        val fillAlpha = ((if (isRaised) baseOpacity * 0.85f else baseOpacity * 0.52f) * 255).toInt().coerceIn(32, 220)
-        val strokeAlpha = ((baseOpacity + 0.35f).coerceAtMost(0.95f) * 255).toInt().coerceIn(110, 245)
+        val fillAlpha = ((if (isRaised) baseOpacity * 0.92f else baseOpacity * 0.62f) * 255).toInt().coerceIn(55, 238)
+        val strokeAlpha = ((baseOpacity + 0.38f).coerceAtMost(0.98f) * 255).toInt().coerceIn(135, 252)
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
 
-        fun drawButton(rect: RectF, label: String, pressed: Boolean, accent: Int, circular: Boolean = false) {
+        fun lightenCol(c: Int, ratio: Float): Int = com.erraticgalaxy.supermikubros.ui.RetroUi.lighten(c, ratio)
+        fun darkenCol(c: Int, factor: Float): Int = com.erraticgalaxy.supermikubros.ui.RetroUi.darken(c, factor)
+
+        // Sculpted 3D metallic arcade keycap (used for D-pad, Pause, and Warp buttons)
+        fun drawArcadeKeycap(
+            rect: RectF,
+            pressed: Boolean,
+            accent: Int,
+            drawIcon: (cx: Float, cy: Float, r: Float, alpha: Int) -> Unit
+        ) {
+            val rad = min(rect.width(), rect.height()) * 0.28f
+            val depth = (if (pressed) 2f else 5.5f) * density
+            val pressShift = if (pressed) 3.5f * density else 0f
+
+            // 1. Soft outer neon glow when pressed (or subtle ambient rim)
+            if (pressed) {
+                shapePaint.style = Paint.Style.FILL
+                shapePaint.color = accent
+                shapePaint.alpha = (fillAlpha * 0.42f).toInt().coerceIn(25, 115)
+                controlRect.set(rect.left - 5f * density, rect.top - 4f * density, rect.right + 5f * density, rect.bottom + 5f * density)
+                canvas.drawRoundRect(controlRect, rad + 4f * density, rad + 4f * density, shapePaint)
+            }
+
+            // 2. Chunky dark 3D keycap base extrusion
             shapePaint.style = Paint.Style.FILL
-            shapePaint.color = if (pressed) accent else Color.parseColor("#131B36")
-            shapePaint.alpha = if (pressed) min(240, fillAlpha + 85) else fillAlpha
-            val rad = if (circular) min(rect.width(), rect.height()) * 0.5f else min(rect.width(), rect.height()) * 0.28f
-            canvas.drawRoundRect(rect, rad, rad, shapePaint)
+            shapePaint.color = Color.parseColor("#060916")
+            shapePaint.alpha = min(240, fillAlpha + 30)
+            controlRect.set(rect.left, rect.top + pressShift + depth * 0.5f, rect.right, rect.bottom + depth)
+            canvas.drawRoundRect(controlRect, rad, rad, shapePaint)
 
-            // Subtle top glass highlight
+            // 3. Colored 3D bevel lip
+            shapePaint.color = if (pressed) darkenCol(accent, 0.55f) else darkenCol(accent, 0.42f)
+            shapePaint.alpha = fillAlpha
+            controlRect.set(rect.left, rect.top + pressShift + 2f * density, rect.right, rect.bottom + depth * 0.55f)
+            canvas.drawRoundRect(controlRect, rad, rad, shapePaint)
+
+            // 4. Sculpted gradient key face
+            val topF = rect.top + pressShift
+            val botF = rect.bottom - depth * 0.35f + pressShift
+            val faceTopCol = if (pressed) lightenCol(accent, 0.25f) else Color.parseColor("#24315E")
+            val faceBotCol = if (pressed) darkenCol(accent, 0.72f) else Color.parseColor("#111834")
+            if (botF > topF + 2f) {
+                shapePaint.shader = LinearGradient(0f, topF, 0f, botF, faceTopCol, faceBotCol, Shader.TileMode.CLAMP)
+            } else {
+                shapePaint.color = faceTopCol
+            }
+            shapePaint.alpha = if (pressed) min(248, fillAlpha + 65) else fillAlpha
+            controlRect.set(rect.left + 1.5f * density, topF, rect.right - 1.5f * density, botF)
+            canvas.drawRoundRect(controlRect, rad * 0.92f, rad * 0.92f, shapePaint)
+            shapePaint.shader = null
+
+            // 5. Specular glass highlight strip along top curve
             shapePaint.color = Color.WHITE
-            shapePaint.alpha = if (pressed) 55 else 24
-            canvas.drawRoundRect(
-                rect.left + 6f,
-                rect.top + 5f,
-                rect.right - 6f,
-                rect.top + rect.height() * 0.42f,
-                rad * 0.7f,
-                rad * 0.7f,
-                shapePaint
+            shapePaint.alpha = if (pressed) 88 else 42
+            controlRect.set(
+                rect.left + rect.width() * 0.14f,
+                topF + 3f * density,
+                rect.right - rect.width() * 0.14f,
+                topF + (botF - topF) * 0.30f
             )
+            canvas.drawRoundRect(controlRect, rad * 0.6f, rad * 0.6f, shapePaint)
 
-            // Crisp glowing neon rim
+            // 6. Crisp glowing neon border ring
             shapePaint.style = Paint.Style.STROKE
-            shapePaint.strokeWidth = if (pressed) 5f else 3.5f
+            shapePaint.strokeWidth = (if (pressed) 2.8f else 2.2f) * density
             shapePaint.color = if (pressed) Color.WHITE else accent
             shapePaint.alpha = strokeAlpha
-            canvas.drawRoundRect(rect, rad, rad, shapePaint)
+            controlRect.set(rect.left + 1.5f * density, topF, rect.right - 1.5f * density, botF)
+            canvas.drawRoundRect(controlRect, rad * 0.92f, rad * 0.92f, shapePaint)
             shapePaint.style = Paint.Style.FILL
             shapePaint.alpha = 255
 
+            val cx = rect.centerX()
+            val cy = (topF + botF) * 0.5f
+            drawIcon(cx, cy, min(rect.width(), botF - topF) * 0.32f, strokeAlpha)
+        }
+
+        // Sculpted 3D glossy domed circular arcade button (JUMP / RUN / FIRE)
+        fun drawArcadeDomeButton(
+            rect: RectF,
+            mainLabel: String,
+            subBadge: String,
+            pressed: Boolean,
+            accent: Int
+        ) {
+            val cx = rect.centerX()
+            val r = min(rect.width(), rect.height()) * 0.5f
+            val depth = (if (pressed) 2f else 6f) * density
+            val pressShift = if (pressed) 3.5f * density else 0f
+            val cy = rect.centerY() + pressShift
+
+            // 1. Outer arcade LED halo
+            shapePaint.style = Paint.Style.FILL
+            shapePaint.color = accent
+            shapePaint.alpha = if (pressed) (fillAlpha * 0.55f).toInt().coerceIn(45, 145) else (fillAlpha * 0.22f).toInt().coerceIn(18, 62)
+            canvas.drawCircle(cx, rect.centerY() + depth * 0.35f, r + (if (pressed) 7f else 3.5f) * density, shapePaint)
+
+            // 2. Dark circular bezel socket
+            shapePaint.color = Color.parseColor("#070A18")
+            shapePaint.alpha = min(245, fillAlpha + 35)
+            canvas.drawCircle(cx, rect.centerY() + depth, r, shapePaint)
+
+            // 3. Colored 3D cylinder rim
+            shapePaint.color = darkenCol(accent, 0.48f)
+            shapePaint.alpha = min(245, fillAlpha + 20)
+            canvas.drawCircle(cx, cy + depth * 0.55f, r * 0.94f, shapePaint)
+
+            // 4. Glossy 2-tone dome face
+            val topCol = if (pressed) lightenCol(accent, 0.42f) else lightenCol(accent, 0.14f)
+            val botCol = if (pressed) accent else darkenCol(accent, 0.62f)
+            shapePaint.shader = LinearGradient(cx, cy - r, cx, cy + r, topCol, botCol, Shader.TileMode.CLAMP)
+            shapePaint.alpha = if (pressed) min(252, fillAlpha + 70) else min(238, fillAlpha + 28)
+            canvas.drawCircle(cx, cy, r * 0.89f, shapePaint)
+            shapePaint.shader = null
+
+            // 5. Inner glossy specular crescent at top of dome
+            shapePaint.color = Color.WHITE
+            shapePaint.alpha = if (pressed) 95 else 58
+            controlRect.set(cx - r * 0.54f, cy - r * 0.72f, cx + r * 0.54f, cy - r * 0.14f)
+            canvas.drawOval(controlRect, shapePaint)
+
+            // 6. Crisp luminous outer trim ring
+            shapePaint.style = Paint.Style.STROKE
+            shapePaint.strokeWidth = (if (pressed) 3.0f else 2.2f) * density
+            shapePaint.color = if (pressed) Color.WHITE else lightenCol(accent, 0.52f)
+            shapePaint.alpha = strokeAlpha
+            canvas.drawCircle(cx, cy, r * 0.89f, shapePaint)
+            shapePaint.style = Paint.Style.FILL
+            shapePaint.alpha = 255
+
+            // 7. Crisp arcade label + crown badge (A / B)
+            hudPaint.textAlign = Paint.Align.CENTER
+            hudShadowPaint.textAlign = Paint.Align.CENTER
+
+            hudPaint.textSize = r * 0.34f
+            hudShadowPaint.textSize = hudPaint.textSize
+            hudPaint.color = Color.parseColor("#FFF8C4")
+            hudPaint.alpha = strokeAlpha
+            canvas.drawText(subBadge, cx, cy - r * 0.24f, hudPaint)
+
+            hudPaint.textSize = r * 0.42f
+            hudShadowPaint.textSize = hudPaint.textSize
+            hudShadowPaint.alpha = (strokeAlpha * 0.85f).toInt()
+            canvas.drawText(mainLabel, cx + 1.5f * density, cy + r * 0.36f + 1.5f * density, hudShadowPaint)
             hudPaint.color = Color.WHITE
             hudPaint.alpha = strokeAlpha
-            hudPaint.textSize = rect.height() * (if (label.length <= 2) 0.42f else 0.27f)
-            hudPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText(label, rect.centerX(), rect.centerY() + hudPaint.textSize * 0.35f, hudPaint)
+            canvas.drawText(mainLabel, cx, cy + r * 0.36f, hudPaint)
+
             hudPaint.textAlign = Paint.Align.LEFT
+            hudShadowPaint.textAlign = Paint.Align.LEFT
             hudPaint.alpha = 255
+            hudShadowPaint.alpha = 255
         }
 
+        val charAccent = engine.character.hairColor
         if (settings.controlStyle == ControlStyle.DPAD) {
-            drawButton(leftBtn, "◀", combinedInput.left, engine.character.hairColor)
-            drawButton(rightBtn, "▶", combinedInput.right, engine.character.hairColor)
+            drawArcadeKeycap(leftBtn, combinedInput.left, charAccent) { cx, cy, sz, alpha ->
+                controlPath.reset()
+                controlPath.moveTo(cx - sz * 0.78f, cy)
+                controlPath.lineTo(cx + sz * 0.58f, cy - sz * 0.74f)
+                controlPath.lineTo(cx + sz * 0.58f, cy + sz * 0.74f)
+                controlPath.close()
+                shapePaint.color = Color.parseColor("#080B18")
+                shapePaint.alpha = (alpha * 0.7f).toInt()
+                canvas.save()
+                canvas.translate(0f, 2f * density)
+                canvas.drawPath(controlPath, shapePaint)
+                canvas.restore()
+                shapePaint.color = Color.WHITE
+                shapePaint.alpha = alpha
+                canvas.drawPath(controlPath, shapePaint)
+                shapePaint.alpha = 255
+            }
+            drawArcadeKeycap(rightBtn, combinedInput.right, charAccent) { cx, cy, sz, alpha ->
+                controlPath.reset()
+                controlPath.moveTo(cx + sz * 0.78f, cy)
+                controlPath.lineTo(cx - sz * 0.58f, cy - sz * 0.74f)
+                controlPath.lineTo(cx - sz * 0.58f, cy + sz * 0.74f)
+                controlPath.close()
+                shapePaint.color = Color.parseColor("#080B18")
+                shapePaint.alpha = (alpha * 0.7f).toInt()
+                canvas.save()
+                canvas.translate(0f, 2f * density)
+                canvas.drawPath(controlPath, shapePaint)
+                canvas.restore()
+                shapePaint.color = Color.WHITE
+                shapePaint.alpha = alpha
+                canvas.drawPath(controlPath, shapePaint)
+                shapePaint.alpha = 255
+            }
         } else {
-            shapePaint.color = Color.parseColor("#131B36")
+            // Recessed illuminated arcade joystick socket + 3D domed thumb-knob
+            shapePaint.style = Paint.Style.FILL
+            shapePaint.color = Color.parseColor("#0A0F24")
             shapePaint.alpha = fillAlpha
             canvas.drawCircle(analogCenterX, analogCenterY, analogRadius, shapePaint)
+
             shapePaint.style = Paint.Style.STROKE
-            shapePaint.strokeWidth = 3.5f
-            shapePaint.color = engine.character.hairColor
+            shapePaint.strokeWidth = 2.5f * density
+            shapePaint.color = charAccent
             shapePaint.alpha = strokeAlpha
             canvas.drawCircle(analogCenterX, analogCenterY, analogRadius, shapePaint)
+
+            // Subtle inner guide ring
+            shapePaint.strokeWidth = 1.5f * density
+            shapePaint.alpha = (strokeAlpha * 0.35f).toInt()
+            canvas.drawCircle(analogCenterX, analogCenterY, analogRadius * 0.56f, shapePaint)
+
+            // 3D Domed Joystick Knob
+            val knobR = analogRadius * 0.42f
             shapePaint.style = Paint.Style.FILL
-            shapePaint.color = engine.character.hairColor
+            shapePaint.color = Color.parseColor("#070A18")
+            shapePaint.alpha = min(240, fillAlpha + 30)
+            canvas.drawCircle(analogKnobX, analogKnobY + 3f * density, knobR, shapePaint)
+
+            shapePaint.shader = LinearGradient(
+                analogKnobX, analogKnobY - knobR,
+                analogKnobX, analogKnobY + knobR,
+                lightenCol(charAccent, 0.35f),
+                darkenCol(charAccent, 0.55f),
+                Shader.TileMode.CLAMP
+            )
             shapePaint.alpha = strokeAlpha
-            canvas.drawCircle(analogKnobX, analogKnobY, analogRadius * 0.40f, shapePaint)
+            canvas.drawCircle(analogKnobX, analogKnobY, knobR * 0.94f, shapePaint)
+            shapePaint.shader = null
+
+            shapePaint.color = Color.WHITE
+            shapePaint.alpha = 95
+            canvas.drawCircle(analogKnobX - knobR * 0.22f, analogKnobY - knobR * 0.28f, knobR * 0.26f, shapePaint)
             shapePaint.alpha = 255
         }
 
-        val runLabel = if (engine.player.power == PowerState.DIVA_FIRE) "FIRE" else "RUN"
-        drawButton(runBtn, runLabel, combinedInput.runOrFire, Color.parseColor("#FF4D8D"), circular = true)
-        drawButton(jumpBtn, "JUMP", combinedInput.jump, Color.parseColor("#39C5BB"), circular = true)
-        drawButton(pauseBtn, "II", false, Color.parseColor("#FFD54F"), circular = false)
+        val isFire = engine.player.power == PowerState.DIVA_FIRE
+        val runAccent = if (isFire) Color.parseColor("#FF7A2F") else Color.parseColor("#FF4D8D")
+        drawArcadeDomeButton(runBtn, if (isFire) "FIRE" else "RUN", if (isFire) "★ B" else "B", combinedInput.runOrFire, runAccent)
+        drawArcadeDomeButton(jumpBtn, "JUMP", "A", combinedInput.jump, Color.parseColor("#39C5BB"))
+
+        // Sculpted Pause Keycap with crisp vector bars
+        drawArcadeKeycap(pauseBtn, false, Color.parseColor("#FFD54F")) { cx, cy, sz, alpha ->
+            val barW = sz * 0.42f
+            val barH = sz * 1.15f
+            val gap = sz * 0.24f
+            shapePaint.color = Color.WHITE
+            shapePaint.alpha = alpha
+            canvas.drawRoundRect(cx - gap - barW, cy - barH * 0.5f, cx - gap, cy + barH * 0.5f, 3f, 3f, shapePaint)
+            canvas.drawRoundRect(cx + gap, cy - barH * 0.5f, cx + gap + barW, cy + barH * 0.5f, 3f, 3f, shapePaint)
+            shapePaint.alpha = 255
+        }
 
         // Contextual glowing Warp Pipe button whenever standing on an enterable golden pipe!
         val warpPrompt = engine.activeWarpPrompt
         if (warpPrompt != null) {
             val warpLabel = if (warpPrompt.isBonusExit) "▼ EXIT" else "▼ WARP"
-            drawButton(warpBtn, warpLabel, true, Color.parseColor("#F59E0B"), circular = false)
+            drawArcadeKeycap(warpBtn, true, Color.parseColor("#F59E0B")) { cx, cy, sz, alpha ->
+                hudPaint.textAlign = Paint.Align.CENTER
+                hudPaint.textSize = sz * 1.08f
+                hudPaint.color = Color.WHITE
+                hudPaint.alpha = alpha
+                canvas.drawText(warpLabel, cx, cy + hudPaint.textSize * 0.36f, hudPaint)
+                hudPaint.textAlign = Paint.Align.LEFT
+                hudPaint.alpha = 255
+            }
         }
     }
 

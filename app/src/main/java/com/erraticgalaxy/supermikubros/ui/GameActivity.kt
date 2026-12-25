@@ -105,7 +105,10 @@ class GameActivity : AppCompatActivity() {
             activeEngine.coins = loadedSlot.coins
             activeEngine.lives = loadedSlot.lives.coerceAtLeast(1)
             activeEngine.player.power = loadedSlot.powerState
-            activeEngine.player.height = if (loadedSlot.powerState == PowerState.SMALL) 0.94f else 1.38f
+            val newH = if (loadedSlot.powerState == PowerState.SMALL) 0.94f else 1.38f
+            val dh = newH - activeEngine.player.height
+            activeEngine.player.height = newH
+            if (dh > 0f) activeEngine.player.y -= dh
         }
         scoreAtStageStart = activeEngine.score
 
@@ -267,12 +270,14 @@ class GameActivity : AppCompatActivity() {
 
         addBrickModalBtn(card, "▶ RESUME GAME", BlockStyle.QUESTION_GOLD) { hideOverlayAndResume() }
         addBrickModalBtn(card, "↺ RESTART STAGE", BlockStyle.MARIO_BRICK_TEAL) {
-            activeEngine.loadLevel(
-                index = activeEngine.levelIndex,
-                resetScore = false,
-                keepPower = false,
-                existingStarMask = existingStarsForLevel(activeEngine.levelIndex)
-            )
+            gameView.updateEngine {
+                it.loadLevel(
+                    index = it.levelIndex,
+                    resetScore = false,
+                    keepPower = false,
+                    existingStarMask = existingStarsForLevel(it.levelIndex)
+                )
+            }
             scoreAtStageStart = activeEngine.score
             hideOverlayAndResume()
         }
@@ -335,23 +340,27 @@ class GameActivity : AppCompatActivity() {
 
         if (hasNext) {
             addBrickModalBtn(card, "▶ NEXT WORLD (${LevelLibrary.allLevelsMeta[levelIdx + 1].worldCode})", BlockStyle.QUESTION_GOLD) {
-                activeEngine.loadLevel(
-                    index = levelIdx + 1,
-                    resetScore = false,
-                    keepPower = true,
-                    existingStarMask = existingStarsForLevel(levelIdx + 1)
-                )
+                gameView.updateEngine {
+                    it.loadLevel(
+                        index = levelIdx + 1,
+                        resetScore = false,
+                        keepPower = true,
+                        existingStarMask = existingStarsForLevel(levelIdx + 1)
+                    )
+                }
                 scoreAtStageStart = activeEngine.score
                 hideOverlayAndResume()
             }
         }
         addBrickModalBtn(card, "↺ REPLAY STAGE", BlockStyle.MARIO_BRICK_TEAL) {
-            activeEngine.loadLevel(
-                index = levelIdx,
-                resetScore = false,
-                keepPower = false,
-                existingStarMask = existingStarsForLevel(levelIdx)
-            )
+            gameView.updateEngine {
+                it.loadLevel(
+                    index = levelIdx,
+                    resetScore = false,
+                    keepPower = false,
+                    existingStarMask = existingStarsForLevel(levelIdx)
+                )
+            }
             scoreAtStageStart = activeEngine.score
             hideOverlayAndResume()
         }
@@ -406,13 +415,15 @@ class GameActivity : AppCompatActivity() {
         )
 
         addBrickModalBtn(card, "↺ TRY AGAIN", BlockStyle.QUESTION_GOLD) {
-            activeEngine.lives = settings.difficulty.startingLives
-            activeEngine.loadLevel(
-                index = activeEngine.levelIndex,
-                resetScore = true,
-                keepPower = false,
-                existingStarMask = existingStarsForLevel(activeEngine.levelIndex)
-            )
+            gameView.updateEngine {
+                it.lives = settings.difficulty.startingLives
+                it.loadLevel(
+                    index = it.levelIndex,
+                    resetScore = true,
+                    keepPower = false,
+                    existingStarMask = existingStarsForLevel(it.levelIndex)
+                )
+            }
             scoreAtStageStart = activeEngine.score
             persistCurrentSave(levelCleared = false)
             hideOverlayAndResume()

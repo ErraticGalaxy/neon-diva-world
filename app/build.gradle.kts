@@ -11,8 +11,8 @@ android {
         applicationId = "com.erraticgalaxy.supermikubros"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.4.0-prealpha"
+        versionCode = 15
+        versionName = "0.5.0-prealpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -57,6 +57,11 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "gcs")
+        }
     }
 }
 
@@ -68,4 +73,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.13")
 }

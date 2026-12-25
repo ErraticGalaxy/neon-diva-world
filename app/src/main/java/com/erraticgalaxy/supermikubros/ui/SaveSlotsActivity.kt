@@ -25,6 +25,7 @@ class SaveSlotsActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
     private lateinit var saveManager: SaveSlotManager
+    private lateinit var rootLayout: LinearLayout
     private lateinit var slotsContainer: LinearLayout
     private var mode: String = MODE_LOAD
 
@@ -32,13 +33,15 @@ class SaveSlotsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
         saveManager = SaveSlotManager(this)
+        RetroUi.syncAudioSettings(this)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_LOAD
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = RetroUi.screenGradientBg()
             setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 12f), RetroUi.dp(context, 18f), RetroUi.dp(context, 12f))
         }
+        val root = rootLayout
 
         val isNewMode = mode == MODE_NEW
         val header = LinearLayout(this).apply {
@@ -86,11 +89,13 @@ class SaveSlotsActivity : AppCompatActivity() {
 
         setContentView(root)
         RetroUi.applyImmersiveFullscreen(this)
-        renderSlots()
     }
 
     override fun onResume() {
         super.onResume()
+        RetroUi.applyImmersiveFullscreen(this)
+        RetroUi.syncAudioSettings(this)
+        rootLayout.background = RetroUi.screenGradientBg()
         renderSlots()
     }
 

@@ -1,14 +1,14 @@
 package com.erraticgalaxy.supermikubros.ui
 
+import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -24,11 +24,13 @@ import com.erraticgalaxy.supermikubros.data.ShopManager
 import com.erraticgalaxy.supermikubros.graphics.Cosmetics
 import com.erraticgalaxy.supermikubros.graphics.PixelArtSprites
 import com.erraticgalaxy.supermikubros.graphics.SpritePose
+import com.erraticgalaxy.supermikubros.model.PlayableCharacter
+import kotlin.math.sin
 
 /**
  * 16-bit Diva Boutique & Jukebox Shop!
  * Spend Diva Points (DP) earned from stages & mini-games on custom chiptune songs,
- * pixel-art character accessories, outfit dyes, running particle trails, and menu UI themes.
+ * pixel-art character accessories, outfit dyes, live-previewed running trails, and menu UI themes.
  */
 class DivaShopActivity : AppCompatActivity() {
 
@@ -38,23 +40,13 @@ class DivaShopActivity : AppCompatActivity() {
     private lateinit var balanceBadge: TextView
     private lateinit var tabRow: LinearLayout
     private lateinit var itemsContainer: LinearLayout
-    private lateinit var previewImage: ImageView
+    private lateinit var previewStage: FittingRoomPreviewView
     private lateinit var previewCaption: TextView
     private lateinit var loadoutSummary: TextView
 
     private var activeCategory: ShopCategory = ShopCategory.SONGS
     private var previewItem: ShopItem? = null
     private var previewingTrack: MusicTrack? = null
-    private var animTick = 0
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val animRunnable = object : Runnable {
-        override fun run() {
-            animTick++
-            refreshPreviewSprite()
-            handler.postDelayed(this, 260L)
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,7 +99,7 @@ class DivaShopActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
-        // Left: Live Diva Fitting Room
+        // Left: Live Animated Diva Fitting Room (with real particle trail preview!)
         val fittingCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -122,24 +114,23 @@ class DivaShopActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
             }
         )
-        previewImage = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(RetroUi.dp(context, 84f), RetroUi.dp(context, 112f)).apply {
-                topMargin = RetroUi.dp(context, 6f)
+        previewStage = FittingRoomPreviewView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = RetroUi.dp(context, 4f)
                 bottomMargin = RetroUi.dp(context, 4f)
             }
         }
-        fittingCard.addView(previewImage)
+        fittingCard.addView(previewStage)
 
         previewCaption = RetroUi.pillBadge(this, "CURRENT LOOK", RetroUi.MIKU_PINK, 9f).apply {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 8f)
+                bottomMargin = RetroUi.dp(context, 6f)
             }
         }
         fittingCard.addView(previewCaption)
 
-        loadoutSummary = RetroUi.retroBody(this, "", 9.2f, RetroUi.TEXT_WHITE).apply {
+        loadoutSummary = RetroUi.retroBody(this, "", 9f, RetroUi.TEXT_WHITE).apply {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
@@ -168,14 +159,14 @@ class DivaShopActivity : AppCompatActivity() {
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
         ChiptuneEngine.setPaused(false)
-        handler.post(animRunnable)
+        previewStage.active = true
+        previewStage.postInvalidateOnAnimation()
         renderAll()
     }
 
     override fun onPause() {
         super.onPause()
-        handler.removeCallbacks(animRunnable)
-        // Restore menu music if user leaves while auditioning an unowned track
+        previewStage.active = false
         if (previewingTrack != null) {
             previewingTrack = null
             ChiptuneEngine.playMusic(MusicTrack.TITLE)
@@ -183,7 +174,12 @@ class DivaShopActivity : AppCompatActivity() {
     }
 
     private fun renderAll() {
-        rootLayout.background = RetroUi.screenGradientBg()
+        val previewTheme = previewItem?.takeIf { it.category == ShopCategory.THEMES }
+        rootLayout.background = if (previewTheme != null) {
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, UiTheme.fromShopItem(previewTheme).gradientColors)
+        } else {
+            RetroUi.screenGradientBg()
+        }
         balanceBadge.text = "💎 ${shop.balance} DP"
         renderTabs()
         renderItems()
@@ -224,6 +220,17 @@ class DivaShopActivity : AppCompatActivity() {
                     setPadding(RetroUi.dp(context, 2f), 0, RetroUi.dp(context, 2f), RetroUi.dp(context, 6f))
                 }
             )
+        } else if (activeCategory == ShopCategory.TRAILS) {
+            itemsContainer.addView(
+                RetroUi.retroBody(
+                    this,
+                    "Tap PREVIEW on any trail to watch the live particles stream behind your diva in the Fitting Room!",
+                    9.5f,
+                    RetroUi.TEXT_MUTED
+                ).apply {
+                    setPadding(RetroUi.dp(context, 2f), 0, RetroUi.dp(context, 2f), RetroUi.dp(context, 6f))
+                }
+            )
         }
 
         for (item in items) {
@@ -246,17 +253,14 @@ class DivaShopActivity : AppCompatActivity() {
             }
             setOnClickListener {
                 previewItem = if (previewItem == item) null else item
-                refreshPreviewSprite()
-                renderItems()
+                renderAll()
             }
 
-            // Title row + swatch / status pill
             val topRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
 
-            // Color swatch dot for dyes/themes/trails
             if (item.category != ShopCategory.SONGS) {
                 topRow.addView(View(context).apply {
                     background = GradientDrawable().apply {
@@ -299,14 +303,12 @@ class DivaShopActivity : AppCompatActivity() {
             topRow.addView(RetroUi.pillBadge(context, badgeText, badgeColor, 9f))
             addView(topRow)
 
-            // Description
             addView(
                 RetroUi.retroBody(context, item.description, 10f, RetroUi.TEXT_MUTED).apply {
                     setPadding(0, RetroUi.dp(context, 3f), 0, RetroUi.dp(context, 8f))
                 }
             )
 
-            // Action Buttons Row
             val btnRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
@@ -379,25 +381,26 @@ class DivaShopActivity : AppCompatActivity() {
                     )
                 }
             } else {
-                // Cosmetic / Theme buttons
-                if (item.category == ShopCategory.ACCESSORIES || item.category == ShopCategory.DYES) {
-                    btnRow.addView(
-                        RetroUi.brickButton(
-                            context,
-                            if (isPreviewing) "👁 TRYING ON" else "👁 TRY ON",
-                            BlockStyle.CASTLE_STONE,
-                            textSizeSp = 10f
-                        ) {
-                            previewItem = if (previewItem == item) null else item
-                            refreshPreviewSprite()
-                            renderItems()
-                        }.apply {
-                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                marginEnd = RetroUi.dp(context, 6f)
-                            }
-                        }
-                    )
+                // Live Preview button for Accessories, Dyes, Trails, AND Themes!
+                val previewLabel = when (item.category) {
+                    ShopCategory.TRAILS, ShopCategory.THEMES -> if (isPreviewing) "👁 PREVIEWING" else "👁 PREVIEW"
+                    else -> if (isPreviewing) "👁 TRYING ON" else "👁 TRY ON"
                 }
+                btnRow.addView(
+                    RetroUi.brickButton(
+                        context,
+                        previewLabel,
+                        if (isPreviewing) BlockStyle.MARIO_BRICK_TEAL else BlockStyle.CASTLE_STONE,
+                        textSizeSp = 10f
+                    ) {
+                        previewItem = if (previewItem == item) null else item
+                        renderAll()
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginEnd = RetroUi.dp(context, 6f)
+                        }
+                    }
+                )
 
                 if (!owned) {
                     btnRow.addView(buildBuyButton(item).apply {
@@ -444,11 +447,9 @@ class DivaShopActivity : AppCompatActivity() {
         when (val res = shop.purchase(item)) {
             is ShopManager.PurchaseResult.Success -> {
                 ChiptuneEngine.playSfx(SfxType.SHOP_BUY)
-                // Auto-equip newly purchased cosmetic or theme so it feels instant!
                 if (item.category != ShopCategory.SONGS) {
                     shop.equip(item)
                 } else {
-                    // For a newly bought song, preview it right away!
                     item.music?.let {
                         previewingTrack = it
                         ChiptuneEngine.playMusic(it, forceRestart = true)
@@ -478,24 +479,10 @@ class DivaShopActivity : AppCompatActivity() {
             dyeId = if (p?.category == ShopCategory.DYES) p.id else base.dyeId,
             trailId = if (p?.category == ShopCategory.TRAILS) p.id else base.trailId
         )
-        val pose = when (animTick % 4) {
-            0 -> SpritePose.IDLE
-            1 -> SpritePose.WALK1
-            2 -> SpritePose.WALK2
-            else -> SpritePose.JUMP
-        }
-        val bmp = PixelArtSprites.getCrispUiCharacterBitmap(
-            character = settings.selectedCharacter,
-            pose = pose,
-            facingRight = true,
-            firePower = false,
-            cosmetics = previewCosmetics
-        )
-        previewImage.setImageDrawable(BitmapDrawable(resources, bmp).apply {
-            paint.isFilterBitmap = false
-            paint.isAntiAlias = false
-        })
-        previewCaption.text = if (p != null) "TRYING: ${p.title.uppercase()}" else settings.selectedCharacter.shortName
+        previewStage.character = settings.selectedCharacter
+        previewStage.cosmetics = previewCosmetics
+        previewStage.invalidate()
+        previewCaption.text = if (p != null) "PREVIEW: ${p.title.uppercase()}" else settings.selectedCharacter.shortName
     }
 
     private fun refreshLoadoutSummary() {
@@ -507,5 +494,146 @@ class DivaShopActivity : AppCompatActivity() {
         val stageSong = shop.stageSong?.title ?: "Stage Default"
         loadoutSummary.text =
             "LOOK: $look\nDYE: $dye\nTRAIL: $trail\nTHEME: $theme\nMENU: $menuSong\nSTAGE: $stageSong"
+    }
+
+    /**
+     * Animated Fitting Room Canvas that runs the selected Diva in place while streaming
+     * live cosmetic trail particles (Music Notes, Sakura Petals, Stardust, or Rainbow Rush) behind her!
+     */
+    private class FittingRoomPreviewView(context: Context) : View(context) {
+        var character: PlayableCharacter = PlayableCharacter.MIKU
+        var cosmetics: Cosmetics = Cosmetics()
+        var active: Boolean = true
+
+        private data class TrailPt(
+            var x: Float,
+            var y: Float,
+            var vx: Float,
+            var vy: Float,
+            var color: Int,
+            var life: Float,
+            var maxLife: Float,
+            val glyph: String?
+        )
+
+        private val trailPts = mutableListOf<TrailPt>()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = RetroUi.fontUiBold(context)
+            textAlign = Paint.Align.CENTER
+        }
+        private val dst = RectF()
+        private var lastMs = System.currentTimeMillis()
+        private var spawnAcc = 0f
+        private var stepCounter = 0
+        private var animClock = 0f
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+
+            val now = System.currentTimeMillis()
+            val dt = ((now - lastMs) / 1000f).coerceIn(0.004f, 0.05f)
+            lastMs = now
+            animClock += dt
+
+            val floorY = h * 0.84f
+            val divaX = if (cosmetics.trailId != null) w * 0.64f else w * 0.50f
+            val spriteH = (h * 0.68f).coerceIn(48f, 150f)
+            val spriteW = spriteH * (16f / 22f)
+
+            // Spotlight glow + neon runway strip
+            paint.color = Color.argb(46, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor))
+            canvas.drawCircle(divaX, floorY - spriteH * 0.48f, spriteH * 0.62f, paint)
+            paint.color = Color.parseColor("#2A3568")
+            canvas.drawRoundRect(w * 0.08f, floorY, w * 0.92f, floorY + 7f, 4f, 4f, paint)
+            paint.color = character.hairColor
+            paint.alpha = 180
+            canvas.drawRoundRect(w * 0.14f, floorY + 1f, w * 0.86f, floorY + 4f, 2f, 2f, paint)
+            paint.alpha = 255
+
+            // Spawn & step live cosmetic trail particles streaming to the left!
+            val trailId = cosmetics.trailId
+            if (trailId != null) {
+                spawnAcc -= dt
+                if (spawnAcc <= 0f) {
+                    spawnAcc = if (trailId == "trail_rainbow") 0.045f else 0.085f
+                    val px = divaX - spriteW * 0.32f
+                    val py = floorY - spriteH * (0.24f + Math.random().toFloat() * 0.52f)
+                    val speedX = -w * (0.42f + Math.random().toFloat() * 0.16f)
+                    when (trailId) {
+                        "trail_notes" -> {
+                            val col = if (stepCounter++ % 2 == 0) 0xFF39C5BB.toInt() else 0xFFFF4D8D.toInt()
+                            val glyph = if (stepCounter % 3 == 0) "♫" else "♪"
+                            trailPts += TrailPt(px, py, speedX, -h * 0.18f, col, 0.95f, 0.95f, glyph)
+                        }
+                        "trail_sakura" -> {
+                            val col = if (stepCounter++ % 2 == 0) 0xFFF9A8D4.toInt() else 0xFFFBCFE8.toInt()
+                            trailPts += TrailPt(px, py, speedX * 0.85f, h * (0.04f + Math.random().toFloat() * 0.12f), col, 1.05f, 1.05f, null)
+                        }
+                        "trail_stardust" -> {
+                            val col = if (stepCounter++ % 2 == 0) 0xFFFFD54F.toInt() else 0xFFFFFBEB.toInt()
+                            val glyph = if (stepCounter % 2 == 0) "★" else "✦"
+                            trailPts += TrailPt(px, py, speedX, (Math.random().toFloat() - 0.5f) * h * 0.22f, col, 0.85f, 0.85f, glyph)
+                        }
+                        "trail_rainbow" -> {
+                            val palette = intArrayOf(
+                                0xFFFF4D6D.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFD54F.toInt(),
+                                0xFF39C5BB.toInt(), 0xFF38BDF8.toInt(), 0xFFA78BFA.toInt()
+                            )
+                            val col = palette[stepCounter++ % palette.size]
+                            trailPts += TrailPt(px, py, speedX * 1.15f, (Math.random().toFloat() - 0.5f) * h * 0.10f, col, 0.70f, 0.70f, null)
+                        }
+                    }
+                }
+            } else {
+                trailPts.clear()
+            }
+
+            val iter = trailPts.iterator()
+            while (iter.hasNext()) {
+                val pt = iter.next()
+                pt.life -= dt
+                pt.x += pt.vx * dt
+                pt.y += pt.vy * dt
+                if (pt.life <= 0f || pt.x < 0f) {
+                    iter.remove()
+                    continue
+                }
+                val alpha = ((pt.life / pt.maxLife) * 255).toInt().coerceIn(0, 255)
+                if (pt.glyph != null) {
+                    glyphPaint.textSize = (spriteH * 0.24f).coerceIn(14f, 30f)
+                    glyphPaint.color = pt.color
+                    glyphPaint.alpha = alpha
+                    canvas.drawText(pt.glyph, pt.x, pt.y, glyphPaint)
+                } else {
+                    val sz = (spriteH * 0.11f).coerceIn(6f, 14f)
+                    paint.color = pt.color
+                    paint.alpha = alpha
+                    canvas.drawRoundRect(pt.x - sz * 0.5f, pt.y - sz * 0.5f, pt.x + sz * 0.5f, pt.y + sz * 0.5f, 3f, 3f, paint)
+                }
+            }
+            paint.alpha = 255
+            glyphPaint.alpha = 255
+
+            // Crisp running/bouncing Diva sprite
+            val pose = when {
+                trailId != null -> if ((animClock * 8f).toInt() % 2 == 0) SpritePose.WALK1 else SpritePose.WALK2
+                else -> when ((animClock * 3.2f).toInt() % 4) {
+                    0 -> SpritePose.IDLE
+                    1 -> SpritePose.WALK1
+                    2 -> SpritePose.WALK2
+                    else -> SpritePose.JUMP
+                }
+            }
+            val bounceY = if (pose == SpritePose.JUMP) -spriteH * 0.08f else (sin(animClock * 10.0) * 2.5).toFloat()
+            val bmp = PixelArtSprites.getCharacterSprite(character, pose, facingRight = true, firePower = false, cosmetics = cosmetics)
+            dst.set(divaX - spriteW * 0.5f, floorY - spriteH + bounceY, divaX + spriteW * 0.5f, floorY + bounceY)
+            PixelArtSprites.drawScaled(canvas, bmp, dst)
+
+            if (active) postInvalidateOnAnimation()
+        }
     }
 }

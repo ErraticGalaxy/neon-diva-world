@@ -332,7 +332,7 @@ class MainMenuActivity : AppCompatActivity() {
 
         val footer = RetroUi.retroBody(
             this,
-            "v${BuildConfig.VERSION_NAME}  •  8 WORLDS • DIVA SHOP • 4 MINI-GAMES",
+            "v${BuildConfig.VERSION_NAME}  •  8 WORLDS • DIVA SHOP • 8 MINI-GAMES",
             9.5f,
             Color.parseColor("#CBD5E1")
         ).apply {
@@ -360,7 +360,8 @@ class MainMenuActivity : AppCompatActivity() {
 
         scrimView.background = RetroUi.menuScrimBg()
         val chosen = settings.selectedCharacter
-        bgGameView.engine.character = chosen
+        bgGameView.updateEngine { it.character = chosen }
+        bgGameView.paused = false
         heroStageView.character = chosen
         heroStageView.invalidate()
         heroCard.background = RetroUi.panelBackground(this, Color.parseColor("#E8131B3A"), chosen.hairColor)
@@ -398,6 +399,7 @@ class MainMenuActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        bgGameView.paused = true
         ChiptuneEngine.setPaused(true)
     }
 

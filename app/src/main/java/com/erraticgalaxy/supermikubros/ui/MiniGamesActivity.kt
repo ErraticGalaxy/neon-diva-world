@@ -58,6 +58,46 @@ enum class MiniGameKind(
         accentHex = "#A78BFA",
         buttonStyle = BlockStyle.PIPE_EMERALD,
         unitSuffix = "M"
+    ),
+    PIXEL_DRAW(
+        id = "pixel_draw",
+        title = "DIVA PIXEL STUDIO",
+        icon = "🎨",
+        subtitle = "Freehand & Pixel Art Pad",
+        description = "Sketch Miku art with neon brushes, rainbow ink & tracing guides — save to earn DP!",
+        accentHex = "#38BDF8",
+        buttonStyle = BlockStyle.MARIO_BRICK_TEAL,
+        unitSuffix = "ART"
+    ),
+    CARD_MATCH(
+        id = "card_match",
+        title = "DIVA CARD MATCH",
+        icon = "🃏",
+        subtitle = "12-Card Memory Flip",
+        description = "Flip cards to pair all 6 Divas with streak multipliers and fast-clear bonuses!",
+        accentHex = "#F472B6",
+        buttonStyle = BlockStyle.MARIO_BRICK_PINK,
+        unitSuffix = "PTS"
+    ),
+    WHACK_PLANT(
+        id = "whack_plant",
+        title = "WHACK-A-PLANT",
+        icon = "🔨",
+        subtitle = "45s Pipe Whack Blitz",
+        description = "Tap Speaker Plants & Golden Star Plants popping from pipes — avoid Glitch Bombs!",
+        accentHex = "#4ADE80",
+        buttonStyle = BlockStyle.PIPE_EMERALD,
+        unitSuffix = "PTS"
+    ),
+    MELODY_MEMORY(
+        id = "melody_memory",
+        title = "MELODY MEMORY",
+        icon = "🎹",
+        subtitle = "Vocaloid Simon-Says",
+        description = "Watch & listen to the growing synth pattern across 4 neon pads, then repeat it!",
+        accentHex = "#FBBF24",
+        buttonStyle = BlockStyle.QUESTION_GOLD,
+        unitSuffix = "PTS"
     );
 
     companion object {
@@ -67,22 +107,25 @@ enum class MiniGameKind(
 }
 
 /**
- * Nintendo-style Rec Room Mini-Games Arcade Hub featuring 4 playable 16-bit Vocaloid mini-games!
+ * Nintendo-style Rec Room Mini-Games Arcade Hub featuring 8 playable 16-bit Vocaloid mini-games!
  */
 class MiniGamesActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
+    private lateinit var rootLayout: LinearLayout
     private lateinit var gridContainer: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
+        RetroUi.syncAudioSettings(this)
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = RetroUi.screenGradientBg()
             setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 12f), RetroUi.dp(context, 18f), RetroUi.dp(context, 12f))
         }
+        val root = rootLayout
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -99,7 +142,7 @@ class MiniGamesActivity : AppCompatActivity() {
             }
         )
         header.addView(
-            RetroUi.retroTitle(this, "🎮 MINI-GAMES ARCADE", 18f, RetroUi.GOLD).apply {
+            RetroUi.retroTitle(this, "🎮 MINI-GAMES ARCADE (8)", 18f, RetroUi.GOLD).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
@@ -124,6 +167,9 @@ class MiniGamesActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        RetroUi.applyImmersiveFullscreen(this)
+        RetroUi.syncAudioSettings(this)
+        rootLayout.background = RetroUi.screenGradientBg()
         renderCards()
     }
 
@@ -163,13 +209,14 @@ class MiniGamesActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            topRow.addView(RetroUi.retroTitle(context, "${game.icon} ${game.title}", 14f, accent).apply {
+            topRow.addView(RetroUi.retroTitle(context, "${game.icon} ${game.title}", 13.5f, accent).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            topRow.addView(RetroUi.pillBadge(context, "BEST $best ${game.unitSuffix}", RetroUi.GOLD, 9.5f))
+            val badgeLabel = if (game == MiniGameKind.PIXEL_DRAW) "SAVED $best" else "BEST $best ${game.unitSuffix}"
+            topRow.addView(RetroUi.pillBadge(context, badgeLabel, RetroUi.GOLD, 9f))
             addView(topRow)
 
-            addView(RetroUi.retroBody(context, game.subtitle, 11.5f, RetroUi.TEXT_WHITE).apply {
+            addView(RetroUi.retroBody(context, game.subtitle, 11f, RetroUi.TEXT_WHITE).apply {
                 paint.isFakeBoldText = true
                 setPadding(0, RetroUi.dp(context, 4f), 0, RetroUi.dp(context, 2f))
             })
@@ -177,11 +224,15 @@ class MiniGamesActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, RetroUi.dp(context, 10f))
             })
             addView(
-                RetroUi.brickButton(context, "▶ PLAY", game.buttonStyle, textSizeSp = 12f) {
-                    val intent = Intent(this@MiniGamesActivity, MiniGamePlayActivity::class.java).apply {
-                        putExtra(MiniGamePlayActivity.EXTRA_GAME_ID, game.id)
+                RetroUi.brickButton(context, if (game == MiniGameKind.PIXEL_DRAW) "🎨 OPEN STUDIO" else "▶ PLAY", game.buttonStyle, textSizeSp = 11.5f) {
+                    if (game == MiniGameKind.PIXEL_DRAW) {
+                        startActivity(Intent(this@MiniGamesActivity, DivaDrawingActivity::class.java))
+                    } else {
+                        val intent = Intent(this@MiniGamesActivity, MiniGamePlayActivity::class.java).apply {
+                            putExtra(MiniGamePlayActivity.EXTRA_GAME_ID, game.id)
+                        }
+                        startActivity(intent)
                     }
-                    startActivity(intent)
                 }
             )
         }

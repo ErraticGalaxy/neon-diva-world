@@ -40,10 +40,12 @@ class CharacterSelectActivity : AppCompatActivity() {
     private lateinit var detailProj: TextView
     private val cardViews = mutableMapOf<PlayableCharacter, LinearLayout>()
 
+    private lateinit var rootLayout: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
     private var animTick = 0
     private val animRunnable = object : Runnable {
         override fun run() {
+            if (isFinishing || isDestroyed) return
             animTick++
             val pose = when (animTick % 4) {
                 0 -> SpritePose.IDLE
@@ -65,13 +67,15 @@ class CharacterSelectActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
+        RetroUi.syncAudioSettings(this)
         focusedChar = settings.selectedCharacter
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = RetroUi.screenGradientBg()
             setPadding(RetroUi.dp(context, 16f), RetroUi.dp(context, 10f), RetroUi.dp(context, 16f), RetroUi.dp(context, 10f))
         }
+        val root = rootLayout
 
         // Top Arcade Header Bar
         val topBar = LinearLayout(this).apply {
@@ -321,7 +325,10 @@ class CharacterSelectActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         RetroUi.applyImmersiveFullscreen(this)
+        RetroUi.syncAudioSettings(this)
+        rootLayout.background = RetroUi.screenGradientBg()
         ChiptuneEngine.setPaused(false)
+        handler.removeCallbacks(animRunnable)
         handler.post(animRunnable)
     }
 

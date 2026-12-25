@@ -110,6 +110,14 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.SuperMikuBros.Fullscreen" />
 
+        <!-- Creative Diva Pixel & Drawing Studio Mini-Game -->
+        <activity
+            android:name=".ui.DivaDrawingActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.SuperMikuBros.Fullscreen" />
+
         <!-- Pre-Alpha Diagnostic Crash Screen -->
         <activity
             android:name=".ui.CrashActivity"

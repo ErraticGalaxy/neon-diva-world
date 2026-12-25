@@ -95,6 +95,10 @@ class MiniGamePlayActivity : AppCompatActivity() {
             MiniGameKind.LEEK_CATCH -> MusicTrack.OVERWORLD
             MiniGameKind.SHELL_BOWLING -> MusicTrack.UNDERGROUND
             MiniGameKind.SKY_HOP -> MusicTrack.SKY_SYNTH
+            MiniGameKind.CARD_MATCH -> MusicTrack.TITLE
+            MiniGameKind.WHACK_PLANT -> MusicTrack.OVERWORLD
+            MiniGameKind.MELODY_MEMORY -> MusicTrack.NONE
+            MiniGameKind.PIXEL_DRAW -> MusicTrack.SAKURA_MOONLIGHT
         }
         ChiptuneEngine.playMusic(track, forceRestart = false)
         ChiptuneEngine.setPaused(false)
@@ -237,6 +241,29 @@ private class MiniGameCanvasView(
     private var hopSteer = 0f // -1, 0, +1
     private var hopFacingRight = true
 
+    // --- 5. DIVA CARD MATCH STATE ---
+    private data class MatchCard(val diva: PlayableCharacter, var faceUp: Boolean = false, var matched: Boolean = false)
+    private val matchCards = mutableListOf<MatchCard>()
+    private var cardFirstIdx = -1
+    private var cardSecondIdx = -1
+    private var cardFlipBackTimer = 0f
+    private var cardMoves = 0
+    private var cardMatchedPairs = 0
+
+    // --- 6. WHACK-A-PLANT STATE ---
+    private data class WhackHole(var kind: Int = 0, var timer: Float = 0f, var maxTime: Float = 1f, var hitFlash: Float = 0f)
+    private val whackHoles = Array(9) { WhackHole() }
+    private var whackSpawnCd = 0.5f
+
+    // --- 7. MELODY MEMORY STATE ---
+    private val melodySeq = mutableListOf<Int>()
+    private var melodyShowing = true
+    private var melodyShowIdx = 0
+    private var melodyShowTimer = 0.6f
+    private var melodyInputIdx = 0
+    private var melodyRound = 1
+    private val melodyPadFlash = FloatArray(4)
+
     init {
         keepScreenOn = true
         resetGame()
@@ -248,7 +275,7 @@ private class MiniGameCanvasView(
         score = 0
         combo = 0
         maxCombo = 0
-        timeLeft = 60f
+        timeLeft = if (kind == MiniGameKind.WHACK_PLANT) 45f else 60f
         lives = 3
         popups.clear()
 
@@ -278,6 +305,37 @@ private class MiniGameCanvasView(
         hopMaxHeight = 0f
         hopSteer = 0f
         if (kind == MiniGameKind.SKY_HOP) initSkyHop()
+
+        matchCards.clear()
+        cardFirstIdx = -1
+        cardSecondIdx = -1
+        cardFlipBackTimer = 0f
+        cardMoves = 0
+        cardMatchedPairs = 0
+        if (kind == MiniGameKind.CARD_MATCH) {
+            val pool = listOf(
+                PlayableCharacter.MIKU, PlayableCharacter.TETO, PlayableCharacter.RIN,
+                PlayableCharacter.LUKA, PlayableCharacter.MEIKO, PlayableCharacter.GUMI
+            )
+            for (d in (pool + pool).shuffled()) matchCards += MatchCard(d)
+        }
+
+        for (h in whackHoles) {
+            h.kind = 0; h.timer = 0f; h.hitFlash = 0f
+        }
+        whackSpawnCd = 0.45f
+
+        melodySeq.clear()
+        melodyRound = 1
+        melodyInputIdx = 0
+        melodyShowing = true
+        melodyShowIdx = 0
+        melodyShowTimer = 0.65f
+        for (i in 0..3) melodyPadFlash[i] = 0f
+        if (kind == MiniGameKind.MELODY_MEMORY) {
+            melodySeq += Random.nextInt(4)
+            melodySeq += Random.nextInt(4)
+        }
 
         lastFrameNs = System.nanoTime()
         postInvalidateOnAnimation()
@@ -348,6 +406,10 @@ private class MiniGameCanvasView(
             MiniGameKind.LEEK_CATCH -> drawLeekCatch(canvas, w, h, density)
             MiniGameKind.SHELL_BOWLING -> drawShellBowling(canvas, w, h, density)
             MiniGameKind.SKY_HOP -> drawSkyHop(canvas, w, h, density)
+            MiniGameKind.CARD_MATCH -> drawCardMatch(canvas, w, h, density)
+            MiniGameKind.WHACK_PLANT -> drawWhackPlant(canvas, w, h, density)
+            MiniGameKind.MELODY_MEMORY -> drawMelodyMemory(canvas, w, h, density)
+            MiniGameKind.PIXEL_DRAW -> drawCardMatch(canvas, w, h, density)
         }
 
         // Floating popups
@@ -393,6 +455,10 @@ private class MiniGameCanvasView(
             MiniGameKind.LEEK_CATCH -> stepLeekCatch(dt)
             MiniGameKind.SHELL_BOWLING -> stepShellBowling(dt)
             MiniGameKind.SKY_HOP -> stepSkyHop(dt)
+            MiniGameKind.CARD_MATCH -> stepCardMatch(dt)
+            MiniGameKind.WHACK_PLANT -> stepWhackPlant(dt)
+            MiniGameKind.MELODY_MEMORY -> stepMelodyMemory(dt)
+            MiniGameKind.PIXEL_DRAW -> Unit
         }
     }
 
@@ -958,7 +1024,388 @@ private class MiniGameCanvasView(
                     hopSteer = if (x < w * 0.5f) -1f else 1f
                 }
             }
+            MiniGameKind.CARD_MATCH -> {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    handleCardMatchTap(x, y, w, height.toFloat().coerceAtLeast(1f))
+                }
+            }
+            MiniGameKind.WHACK_PLANT -> {
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    handleWhackTap(x, y, w, height.toFloat().coerceAtLeast(1f))
+                }
+            }
+            MiniGameKind.MELODY_MEMORY -> {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    handleMelodyTap(x, y, w, height.toFloat().coerceAtLeast(1f))
+                }
+            }
+            MiniGameKind.PIXEL_DRAW -> Unit
         }
         return true
+    }
+
+    // ==================== 5. DIVA CARD MATCH ====================
+    private fun stepCardMatch(dt: Float) {
+        if (cardFlipBackTimer > 0f) {
+            cardFlipBackTimer -= dt
+            if (cardFlipBackTimer <= 0f) {
+                if (cardFirstIdx in matchCards.indices) matchCards[cardFirstIdx].faceUp = false
+                if (cardSecondIdx in matchCards.indices) matchCards[cardSecondIdx].faceUp = false
+                cardFirstIdx = -1
+                cardSecondIdx = -1
+            }
+        }
+    }
+
+    private fun cardRect(idx: Int, w: Float, h: Float): RectF {
+        val col = idx % 4
+        val row = idx / 4
+        val topY = h * 0.15f
+        val areaW = w * 0.80f
+        val areaH = h * 0.78f
+        val leftX = w * 0.10f
+        val cellW = areaW / 4f
+        val cellH = areaH / 3f
+        val pad = min(cellW, cellH) * 0.08f
+        return RectF(
+            leftX + col * cellW + pad,
+            topY + row * cellH + pad,
+            leftX + (col + 1) * cellW - pad,
+            topY + (row + 1) * cellH - pad
+        )
+    }
+
+    private fun handleCardMatchTap(x: Float, y: Float, w: Float, h: Float) {
+        if (cardFlipBackTimer > 0f) return
+        for (i in matchCards.indices) {
+            val r = cardRect(i, w, h)
+            if (r.contains(x, y)) {
+                val c = matchCards[i]
+                if (c.faceUp || c.matched) return
+                c.faceUp = true
+                ChiptuneEngine.playSfx(SfxType.MENU_MOVE)
+                if (cardFirstIdx == -1) {
+                    cardFirstIdx = i
+                } else if (cardSecondIdx == -1 && i != cardFirstIdx) {
+                    cardSecondIdx = i
+                    cardMoves++
+                    val first = matchCards[cardFirstIdx]
+                    if (first.diva == c.diva) {
+                        first.matched = true
+                        c.matched = true
+                        cardMatchedPairs++
+                        combo++
+                        val pts = 400 * combo.coerceAtMost(4)
+                        score += pts
+                        ChiptuneEngine.playSfx(SfxType.STAR_COIN)
+                        popups += Popup("MATCH! +$pts", r.centerX() / w, r.centerY() / h, RetroUi.GOLD)
+                        cardFirstIdx = -1
+                        cardSecondIdx = -1
+                        if (cardMatchedPairs >= 6) {
+                            val bonus = ((22 - cardMoves).coerceAtLeast(1)) * 250
+                            score += bonus
+                            popups += Popup("CLEAR BONUS +$bonus!", 0.5f, 0.5f, RetroUi.MIKU_CYAN)
+                            triggerFinish()
+                        }
+                    } else {
+                        combo = 0
+                        cardFlipBackTimer = 0.72f
+                        ChiptuneEngine.playSfx(SfxType.BLOCK_BUMP)
+                    }
+                }
+                return
+            }
+        }
+    }
+
+    private fun drawCardMatch(canvas: Canvas, w: Float, h: Float, density: Float) {
+        bgPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#160E33"), Color.parseColor("#2E144D"), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+        bgPaint.shader = null
+
+        for (i in matchCards.indices) {
+            val c = matchCards[i]
+            val r = cardRect(i, w, h)
+            val rad = 12f * density
+            if (c.faceUp || c.matched) {
+                paint.color = if (c.matched) Color.parseColor("#1B3B3E") else Color.parseColor("#1E294D")
+                canvas.drawRoundRect(r, rad, rad, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 3f * density
+                paint.color = if (c.matched) RetroUi.GOLD else c.diva.hairColor
+                canvas.drawRoundRect(r, rad, rad, paint)
+                paint.style = Paint.Style.FILL
+
+                val spH = r.height() * 0.64f
+                val spW = spH * (16f / 22f)
+                dst.set(r.centerX() - spW * 0.5f, r.top + r.height() * 0.08f, r.centerX() + spW * 0.5f, r.top + r.height() * 0.08f + spH)
+                val bmp = PixelArtSprites.getCharacterSprite(c.diva, if (c.matched) SpritePose.JUMP else SpritePose.IDLE, true, false)
+                PixelArtSprites.drawScaled(canvas, bmp, dst)
+
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (r.height() * 0.16f).coerceIn(14f, 26f)
+                textPaint.color = c.diva.hairColor
+                canvas.drawText(c.diva.shortName, r.centerX(), r.bottom - r.height() * 0.09f, textPaint)
+            } else {
+                paint.color = Color.parseColor("#C98A1A")
+                canvas.drawRoundRect(r, rad, rad, paint)
+                paint.color = Color.parseColor("#F5C13B")
+                canvas.drawRoundRect(r.left + 4f, r.top + 4f, r.right - 4f, r.bottom - 8f, rad * 0.8f, rad * 0.8f, paint)
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (r.height() * 0.44f).coerceIn(22f, 52f)
+                textPaint.color = Color.parseColor("#5C2D00")
+                canvas.drawText("?", r.centerX(), r.centerY() + textPaint.textSize * 0.35f, textPaint)
+            }
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+        drawMiniHud(canvas, w, h, "SCORE $score", "PAIRS $cardMatchedPairs/6", "MOVES $cardMoves")
+    }
+
+    // ==================== 6. WHACK-A-PLANT ====================
+    private fun stepWhackPlant(dt: Float) {
+        timeLeft = max(0f, timeLeft - dt)
+        if (timeLeft <= 0f) {
+            triggerFinish()
+            return
+        }
+        for (h in whackHoles) {
+            if (h.hitFlash > 0f) h.hitFlash = max(0f, h.hitFlash - dt * 3.5f)
+            if (h.kind != 0) {
+                h.timer -= dt
+                if (h.timer <= 0f) {
+                    if (h.kind == 1) combo = 0
+                    h.kind = 0
+                }
+            }
+        }
+        whackSpawnCd -= dt
+        if (whackSpawnCd <= 0f) {
+            val emptyIndices = whackHoles.indices.filter { whackHoles[it].kind == 0 }
+            if (emptyIndices.isNotEmpty()) {
+                val pick = emptyIndices[Random.nextInt(emptyIndices.size)]
+                val roll = Random.nextFloat()
+                val hole = whackHoles[pick]
+                val speedUp = (45f - timeLeft) * 0.014f
+                hole.kind = when {
+                    roll < 0.16f -> 3 // Glitch Bomb!
+                    roll < 0.32f -> 2 // Golden Star Plant!
+                    else -> 1         // Speaker Plant
+                }
+                hole.maxTime = (1.35f - speedUp).coerceAtLeast(0.62f)
+                hole.timer = hole.maxTime
+            }
+            whackSpawnCd = (0.68f - (45f - timeLeft) * 0.008f).coerceAtLeast(0.28f)
+        }
+    }
+
+    private fun whackHoleRect(idx: Int, w: Float, h: Float): RectF {
+        val col = idx % 3
+        val row = idx / 3
+        val areaW = w * 0.72f
+        val areaH = h * 0.78f
+        val leftX = w * 0.14f
+        val topY = h * 0.15f
+        val cellW = areaW / 3f
+        val cellH = areaH / 3f
+        val pad = min(cellW, cellH) * 0.10f
+        return RectF(
+            leftX + col * cellW + pad,
+            topY + row * cellH + pad,
+            leftX + (col + 1) * cellW - pad,
+            topY + (row + 1) * cellH - pad
+        )
+    }
+
+    private fun handleWhackTap(x: Float, y: Float, w: Float, h: Float) {
+        for (i in whackHoles.indices) {
+            val r = whackHoleRect(i, w, h)
+            if (r.contains(x, y)) {
+                val hole = whackHoles[i]
+                if (hole.kind == 0) return
+                when (hole.kind) {
+                    1 -> {
+                        combo++
+                        val pts = 120 * (1 + combo / 4).coerceAtMost(4)
+                        score += pts
+                        ChiptuneEngine.playSfx(SfxType.STOMP)
+                        popups += Popup("+$pts", r.centerX() / w, r.centerY() / h, RetroUi.MIKU_CYAN)
+                    }
+                    2 -> {
+                        combo += 2
+                        score += 400
+                        ChiptuneEngine.playSfx(SfxType.STAR_COIN)
+                        popups += Popup("STAR +400!", r.centerX() / w, r.centerY() / h, RetroUi.GOLD)
+                    }
+                    3 -> {
+                        combo = 0
+                        score = (score - 200).coerceAtLeast(0)
+                        ChiptuneEngine.playSfx(SfxType.DAMAGE)
+                        popups += Popup("BOMB -200!", r.centerX() / w, r.centerY() / h, Color.parseColor("#EF4444"))
+                    }
+                }
+                hole.kind = 0
+                hole.hitFlash = 1f
+                return
+            }
+        }
+    }
+
+    private fun drawWhackPlant(canvas: Canvas, w: Float, h: Float, density: Float) {
+        bgPaint.shader = LinearGradient(0f, 0f, 0f, h, Color.parseColor("#0D263E"), Color.parseColor("#183E3A"), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+        bgPaint.shader = null
+
+        val frame = (clock * 8f).toInt()
+        for (i in whackHoles.indices) {
+            val hole = whackHoles[i]
+            val r = whackHoleRect(i, w, h)
+            val pipeTop = r.bottom - r.height() * 0.42f
+
+            // Pop-up enemy behind pipe lip!
+            if (hole.kind != 0) {
+                val progress = 1f - (hole.timer / hole.maxTime).coerceIn(0f, 1f)
+                val rise = sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
+                val sz = min(r.width(), r.height()) * 0.56f
+                val py = pipeTop - sz * rise * 0.92f + sz * 0.12f
+                dst.set(r.centerX() - sz * 0.5f, py, r.centerX() + sz * 0.5f, py + sz)
+                when (hole.kind) {
+                    1 -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("ENEMY_SPEAKER", LevelTheme.MELODY_MEADOW, frame), dst)
+                    2 -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("STAR_COIN", LevelTheme.MELODY_MEADOW, frame), dst)
+                    3 -> {
+                        paint.color = Color.parseColor("#EF4444")
+                        canvas.drawCircle(dst.centerX(), dst.centerY(), sz * 0.40f, paint)
+                        textPaint.textAlign = Paint.Align.CENTER
+                        textPaint.textSize = sz * 0.46f
+                        textPaint.color = Color.WHITE
+                        canvas.drawText("💣", dst.centerX(), dst.centerY() + sz * 0.16f, textPaint)
+                    }
+                }
+            }
+
+            // Neon green warp pipe mouth
+            paint.color = if (hole.hitFlash > 0f) RetroUi.GOLD else Color.parseColor("#10B981")
+            canvas.drawRoundRect(r.left + r.width() * 0.08f, pipeTop, r.right - r.width() * 0.08f, r.bottom, 8f * density, 8f * density, paint)
+            paint.color = Color.parseColor("#047857")
+            canvas.drawRoundRect(r.left + r.width() * 0.16f, pipeTop + r.height() * 0.14f, r.right - r.width() * 0.16f, r.bottom, 6f * density, 6f * density, paint)
+            paint.color = Color.parseColor("#6EE7B7")
+            canvas.drawRect(r.left + r.width() * 0.14f, pipeTop + 3f, r.left + r.width() * 0.24f, r.bottom - 3f, paint)
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+        drawMiniHud(canvas, w, h, "SCORE $score", "COMBO x$combo", "TIME ${timeLeft.toInt()}s")
+    }
+
+    // ==================== 7. MELODY MEMORY (SIMON SAYS) ====================
+    private fun playMelodyPadTone(padIdx: Int) {
+        melodyPadFlash[padIdx] = 1f
+        val sfx = when (padIdx) {
+            0 -> SfxType.COIN
+            1 -> SfxType.JUMP
+            2 -> SfxType.STAR_COIN
+            else -> SfxType.CHECKPOINT
+        }
+        ChiptuneEngine.playSfx(sfx)
+    }
+
+    private fun stepMelodyMemory(dt: Float) {
+        for (i in 0..3) melodyPadFlash[i] = max(0f, melodyPadFlash[i] - dt * 2.8f)
+        if (!melodyShowing) return
+
+        melodyShowTimer -= dt
+        if (melodyShowTimer <= 0f) {
+            if (melodyShowIdx < melodySeq.size) {
+                playMelodyPadTone(melodySeq[melodyShowIdx])
+                melodyShowIdx++
+                melodyShowTimer = (0.58f - melodyRound * 0.025f).coerceAtLeast(0.30f)
+            } else {
+                melodyShowing = false
+                melodyInputIdx = 0
+            }
+        }
+    }
+
+    private fun melodyPadRect(idx: Int, w: Float, h: Float): RectF {
+        val col = idx % 2
+        val row = idx / 2
+        val areaW = w * 0.64f
+        val areaH = h * 0.68f
+        val leftX = w * 0.18f
+        val topY = h * 0.22f
+        val cw = areaW / 2f
+        val ch = areaH / 2f
+        val pad = min(cw, ch) * 0.08f
+        return RectF(leftX + col * cw + pad, topY + row * ch + pad, leftX + (col + 1) * cw - pad, topY + (row + 1) * ch - pad)
+    }
+
+    private fun handleMelodyTap(x: Float, y: Float, w: Float, h: Float) {
+        if (melodyShowing) return
+        for (i in 0..3) {
+            val r = melodyPadRect(i, w, h)
+            if (r.contains(x, y)) {
+                playMelodyPadTone(i)
+                if (i == melodySeq[melodyInputIdx]) {
+                    melodyInputIdx++
+                    score += 100
+                    if (melodyInputIdx >= melodySeq.size) {
+                        val roundBonus = 250 * melodyRound
+                        score += roundBonus
+                        popups += Popup("ROUND $melodyRound CLEAR! +$roundBonus", 0.5f, 0.20f, RetroUi.GOLD)
+                        melodyRound++
+                        melodySeq += Random.nextInt(4)
+                        melodyShowing = true
+                        melodyShowIdx = 0
+                        melodyShowTimer = 0.85f
+                    }
+                } else {
+                    ChiptuneEngine.playSfx(SfxType.DAMAGE)
+                    popups += Popup("OOPS! FINAL: $score", 0.5f, 0.5f, Color.parseColor("#FF4D6D"))
+                    triggerFinish()
+                }
+                return
+            }
+        }
+    }
+
+    private fun drawMelodyMemory(canvas: Canvas, w: Float, h: Float, density: Float) {
+        bgPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#0B0D24"), Color.parseColor("#241247"), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+        bgPaint.shader = null
+
+        val padColors = intArrayOf(
+            Color.parseColor("#39C5BB"),
+            Color.parseColor("#FF4D8D"),
+            Color.parseColor("#FFD54F"),
+            Color.parseColor("#A78BFA")
+        )
+        val padLabels = arrayOf("♪ MIKU", "♫ TETO", "★ RIN", "◆ LUKA")
+
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = (min(w, h) * 0.044f).coerceIn(18f, 32f)
+        textPaint.color = if (melodyShowing) RetroUi.GOLD else RetroUi.MIKU_CYAN
+        val statusText = if (melodyShowing) "👀 WATCH & LISTEN..." else "🎹 YOUR TURN! (${melodyInputIdx}/${melodySeq.size})"
+        canvas.drawText(statusText, w * 0.5f, h * 0.18f, textPaint)
+
+        for (i in 0..3) {
+            val r = melodyPadRect(i, w, h)
+            val lit = melodyPadFlash[i] > 0.08f
+            val baseCol = padColors[i]
+            val rad = 16f * density
+
+            paint.color = if (lit) Color.WHITE else RetroUi.darken(baseCol, 0.45f)
+            canvas.drawRoundRect(r, rad, rad, paint)
+            paint.color = if (lit) RetroUi.lighten(baseCol, 0.35f) else RetroUi.darken(baseCol, 0.65f)
+            canvas.drawRoundRect(r.left + 4f, r.top + 4f, r.right - 4f, r.bottom - 8f, rad * 0.85f, rad * 0.85f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = (if (lit) 5f else 3f) * density
+            paint.color = if (lit) Color.WHITE else baseCol
+            canvas.drawRoundRect(r, rad, rad, paint)
+            paint.style = Paint.Style.FILL
+
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = (r.height() * 0.28f).coerceIn(18f, 36f)
+            textPaint.color = Color.WHITE
+            canvas.drawText(padLabels[i], r.centerX(), r.centerY() + textPaint.textSize * 0.34f, textPaint)
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+        drawMiniHud(canvas, w, h, "SCORE $score", "ROUND $melodyRound", "NOTES ${melodySeq.size}")
     }
 }

@@ -94,10 +94,10 @@ class SuperMikuBrosUnitTest {
     }
 
     @Test
-    fun miniGamesCatalogContainsFourPlayableGames() {
-        assertEquals(4, com.erraticgalaxy.supermikubros.ui.MiniGameKind.entries.size)
+    fun miniGamesCatalogContainsEightPlayableGames() {
+        assertEquals(8, com.erraticgalaxy.supermikubros.ui.MiniGameKind.entries.size)
         val ids = com.erraticgalaxy.supermikubros.ui.MiniGameKind.entries.map { it.id }.toSet()
-        assertEquals(4, ids.size)
+        assertEquals(8, ids.size)
     }
 
     @Test

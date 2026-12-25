@@ -112,7 +112,7 @@ class PixelBlockDrawable(
         val faceTop = border
         val faceRight = w - border
         val faceBottom = h - border - lip
-        if (faceBottom <= faceTop) return
+        if (faceBottom <= faceTop + 1f || faceRight <= faceLeft + 1f) return
 
         fillPaint.shader = LinearGradient(0f, faceTop, 0f, faceBottom, topCol, botCol, Shader.TileMode.CLAMP)
         rect.set(faceLeft, faceTop, faceRight, faceBottom)
@@ -292,22 +292,28 @@ class BoltedPlaqueDrawable(
 
         // Deep gradient plaque interior
         val inset = outer + 2.5f * density
-        paint.shader = LinearGradient(0f, inset, 0f, h - inset, fillTop, fillBottom, Shader.TileMode.CLAMP)
-        rect.set(inset, inset, w - inset, h - inset)
-        canvas.drawRoundRect(rect, rad * 0.72f, rad * 0.72f, paint)
-        paint.shader = null
+        if (h - inset > inset + 1f && w - inset > inset + 1f) {
+            paint.shader = LinearGradient(0f, inset, 0f, h - inset, fillTop, fillBottom, Shader.TileMode.CLAMP)
+            rect.set(inset, inset, w - inset, h - inset)
+            canvas.drawRoundRect(rect, rad * 0.72f, rad * 0.72f, paint)
+            paint.shader = null
 
-        // Subtle inner highlight line along top edge
-        paint.color = Color.argb(65, 255, 255, 255)
-        canvas.drawRect(inset + 8f * density, inset + 1.5f * density, w - inset - 8f * density, inset + 3.2f * density, paint)
+            // Subtle inner highlight line along top edge
+            paint.color = Color.argb(65, 255, 255, 255)
+            if (w - inset * 2f > 18f * density) {
+                canvas.drawRect(inset + 8f * density, inset + 1.5f * density, w - inset - 8f * density, inset + 3.2f * density, paint)
+            }
+        }
 
         // 4 gleaming golden pixel bolts in corners!
         val bolt = 4.6f * density
         val bi = inset + 5f * density
-        drawBolt(canvas, bi, bi, bolt)
-        drawBolt(canvas, w - bi - bolt, bi, bolt)
-        drawBolt(canvas, bi, h - bi - bolt, bolt)
-        drawBolt(canvas, w - bi - bolt, h - bi - bolt, bolt)
+        if (w > (bi + bolt) * 2f && h > (bi + bolt) * 2f) {
+            drawBolt(canvas, bi, bi, bolt)
+            drawBolt(canvas, w - bi - bolt, bi, bolt)
+            drawBolt(canvas, bi, h - bi - bolt, bolt)
+            drawBolt(canvas, w - bi - bolt, h - bi - bolt, bolt)
+        }
     }
 
     private fun drawBolt(canvas: Canvas, x: Float, y: Float, sz: Float) {

@@ -135,7 +135,7 @@ data class SaveSlotData(
 class SaveSlotManager(context: Context) {
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var activeSlotId: Int
         get() = prefs.getInt(KEY_ACTIVE_SLOT, 1).coerceIn(1, SLOT_COUNT)

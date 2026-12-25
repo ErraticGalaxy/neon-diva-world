@@ -75,17 +75,18 @@ enum class ShopItem(
 
 /** Pure Diva Point (DP) reward formulas, kept separate so they are unit-testable. */
 object DivaPoints {
-    const val WELCOME_BONUS = 500
-    const val STAGE_CLEAR_BONUS = 50
-    const val PER_STAR_NOTE = 40
+    const val WELCOME_BONUS = 50
+    const val STAGE_CLEAR_BONUS = 20
+    const val PER_STAR_NOTE = 15
 
-    /** DP for clearing a stage: flat bonus + score earned in that stage / 40 + 40 per Star Note. */
+    /** DP for clearing a stage: modest clear bonus + score / 200 + 15 per Star Note. */
     fun forStageClear(stageScore: Int, starNotesCollected: Int): Int =
-        STAGE_CLEAR_BONUS + stageScore.coerceAtLeast(0) / 40 + starNotesCollected.coerceIn(0, 3) * PER_STAR_NOTE
+        STAGE_CLEAR_BONUS + stageScore.coerceAtLeast(0) / 200 + starNotesCollected.coerceIn(0, 3) * PER_STAR_NOTE
 
-    /** Small consolation reward on Game Over so every run earns something. */
-    fun forGameOver(stageScore: Int): Int = 10 + stageScore.coerceAtLeast(0) / 100
+    /** No free Diva Points for losing — beat stages, crush Arcade scores, watch ads, or buy packs! */
+    fun forGameOver(stageScore: Int): Int = 0
 
-    /** Mini-game reward: score / 100 (Sky Hop scores ~100 per meter), at least 5 DP. */
-    fun forMiniGame(score: Int): Int = (score.coerceAtLeast(0) / 100).coerceAtLeast(5)
+    /** Mini-game reward: requires at least 250 points to earn DP (1..40 DP max per run). */
+    fun forMiniGame(score: Int): Int =
+        if (score < 250) 0 else (score / 250).coerceAtMost(40)
 }

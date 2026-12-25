@@ -90,6 +90,10 @@ class ShopManager(context: Context) {
         get() = ShopItem.fromId(prefs.getString(KEY_STAGE_SONG, null))?.takeIf { isOwned(it) && it.music != null }
         set(value) = prefs.edit().putString(KEY_STAGE_SONG, value?.id).apply()
 
+    var adsRemoved: Boolean
+        get() = prefs.getBoolean(KEY_ADS_REMOVED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ADS_REMOVED, value).apply()
+
     fun currentCosmetics(): Cosmetics = Cosmetics(
         accessoryId = equipped(ShopCategory.ACCESSORIES)?.id,
         dyeId = equipped(ShopCategory.DYES)?.id,
@@ -112,5 +116,6 @@ class ShopManager(context: Context) {
         private const val KEY_WELCOME_GRANTED = "welcome_bonus_granted"
         private const val KEY_MENU_SONG = "menu_song"
         private const val KEY_STAGE_SONG = "stage_song"
+        private const val KEY_ADS_REMOVED = "ads_removed"
     }
 }

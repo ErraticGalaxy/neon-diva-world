@@ -109,7 +109,9 @@ class SuperMikuBrosUnitTest {
         assertEquals(8, com.erraticgalaxy.supermikubros.studio.StudioStamp.entries.size)
         assertEquals(5, com.erraticgalaxy.supermikubros.studio.StudioPaper.entries.size)
         assertEquals(4, com.erraticgalaxy.supermikubros.studio.StudioPalette.entries.size)
-        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP >= 100)
+        assertEquals(4, com.erraticgalaxy.supermikubros.billing.CoinPack.entries.size)
+        assertEquals(4, com.erraticgalaxy.supermikubros.billing.CoinPack.entries.map { it.sku }.toSet().size)
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP >= 50)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES >= 1)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_EVERY_N_CLEARS >= 2)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.BANNER_AD_UNIT_ID.startsWith("ca-app-pub-"))
@@ -148,11 +150,12 @@ class SuperMikuBrosUnitTest {
             com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.stageMusicOverride = prevStage
         }
 
-        // Point reward math
-        assertEquals(50 + 200 + 120, com.erraticgalaxy.supermikubros.data.DivaPoints.forStageClear(8000, 3))
-        assertEquals(10 + 15, com.erraticgalaxy.supermikubros.data.DivaPoints.forGameOver(1500))
-        assertEquals(5, com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(0))
-        assertEquals(120, com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(12000))
+        // Tightened monetization point reward math
+        assertEquals(50, com.erraticgalaxy.supermikubros.data.DivaPoints.WELCOME_BONUS)
+        assertEquals(20 + 40 + 45, com.erraticgalaxy.supermikubros.data.DivaPoints.forStageClear(8000, 3))
+        assertEquals(0, com.erraticgalaxy.supermikubros.data.DivaPoints.forGameOver(1500))
+        assertEquals(0, com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(100))
+        assertEquals(40, com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(12000))
 
         // Every theme shop item maps to its distinct UiTheme
         val themes = com.erraticgalaxy.supermikubros.data.ShopItem.inCategory(com.erraticgalaxy.supermikubros.data.ShopCategory.THEMES)

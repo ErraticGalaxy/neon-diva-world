@@ -36,7 +36,7 @@ object AdManager {
     const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
     const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
 
-    const val SHOP_REWARD_DP = 150
+    const val SHOP_REWARD_DP = 75
     const val REVIVE_LIVES = 3
     const val INTERSTITIAL_EVERY_N_CLEARS = 2
 
@@ -99,9 +99,13 @@ object AdManager {
 
     /**
      * Creates a centered Google AdMob Test Banner (320x50) ready to mount in menu/shop screens.
-     * Returns null safely if Play Services WebView is unavailable (e.g. inside JVM/Robolectric tests).
+     * Returns null safely if ads were removed via IAP or Play Services WebView is unavailable.
      */
     fun createBannerAdView(context: Context): AdView? {
+        if (com.erraticgalaxy.supermikubros.data.ShopManager(context).adsRemoved) {
+            bannerStatus = "AD-FREE"
+            return null
+        }
         return try {
             initialize(context)
             val adView = AdView(context).apply {
@@ -338,6 +342,11 @@ object AdManager {
      * clears, then runs [onComplete] so navigation continues smoothly whether an ad shows or not.
      */
     fun maybeShowInterstitialAfterStageClear(activity: Activity, onComplete: () -> Unit) {
+        if (com.erraticgalaxy.supermikubros.data.ShopManager(activity).adsRemoved) {
+            interstitialStatus = "AD-FREE"
+            onComplete()
+            return
+        }
         stagesClearedSinceAd++
         if (stagesClearedSinceAd < INTERSTITIAL_EVERY_N_CLEARS) {
             preloadInterstitial(activity)

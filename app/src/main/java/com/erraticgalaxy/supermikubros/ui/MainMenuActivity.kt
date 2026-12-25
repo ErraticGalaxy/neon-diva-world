@@ -268,49 +268,14 @@ class MainMenuActivity : AppCompatActivity() {
         )
         menuCol.addView(adventureRow)
 
-        // Secondary 2-up Brick Row: Pink Brick (8 Divas) + Classic Brick (8 Worlds)
-        val pairRow = LinearLayout(this).apply {
+        // Secondary 3-up Multi-Game & Creative Hub Row: ARCADE + DIVA STUDIO + SHOP!
+        val hubRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 8f)
+                bottomMargin = RetroUi.dp(context, 7f)
             }
         }
-        pairRow.addView(
-            RetroUi.brickButton(
-                this,
-                "★ 8 DIVAS",
-                BlockStyle.MARIO_BRICK_PINK,
-                textSizeSp = 12f
-            ) {
-                startActivity(Intent(this, CharacterSelectActivity::class.java))
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = RetroUi.dp(context, 8f)
-                }
-            }
-        )
-        pairRow.addView(
-            RetroUi.brickButton(
-                this,
-                "🗺 8 WORLDS",
-                BlockStyle.MARIO_BRICK_CLASSIC,
-                textSizeSp = 12f
-            ) {
-                startActivity(Intent(this, WorldSelectActivity::class.java))
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-        )
-        menuCol.addView(pairRow)
-
-        // Third 3-up Utility Row: Arcade + Diva Shop + Settings
-        val bottomRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 6f)
-            }
-        }
-        bottomRow.addView(
+        hubRow.addView(
             RetroUi.brickButton(
                 this,
                 "🎮 ARCADE",
@@ -324,7 +289,21 @@ class MainMenuActivity : AppCompatActivity() {
                 }
             }
         )
-        bottomRow.addView(
+        hubRow.addView(
+            RetroUi.brickButton(
+                this,
+                "🎨 STUDIO",
+                BlockStyle.MARIO_BRICK_PINK,
+                textSizeSp = 11f
+            ) {
+                startActivity(Intent(this, DivaDrawingActivity::class.java))
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = RetroUi.dp(context, 6f)
+                }
+            }
+        )
+        hubRow.addView(
             RetroUi.brickButton(
                 this,
                 "🛍 SHOP",
@@ -332,6 +311,41 @@ class MainMenuActivity : AppCompatActivity() {
                 textSizeSp = 11f
             ) {
                 startActivity(Intent(this, DivaShopActivity::class.java))
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        menuCol.addView(hubRow)
+
+        // Third 3-up Row: 8 Divas + 8 Worlds + Settings
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 6f)
+            }
+        }
+        bottomRow.addView(
+            RetroUi.brickButton(
+                this,
+                "★ 8 DIVAS",
+                BlockStyle.MARIO_BRICK_PINK,
+                textSizeSp = 10.5f
+            ) {
+                startActivity(Intent(this, CharacterSelectActivity::class.java))
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = RetroUi.dp(context, 6f)
+                }
+            }
+        )
+        bottomRow.addView(
+            RetroUi.brickButton(
+                this,
+                "🗺 WORLDS",
+                BlockStyle.MARIO_BRICK_CLASSIC,
+                textSizeSp = 10.5f
+            ) {
+                startActivity(Intent(this, WorldSelectActivity::class.java))
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = RetroUi.dp(context, 6f)
@@ -343,7 +357,7 @@ class MainMenuActivity : AppCompatActivity() {
                 this,
                 "⚙ SETTINGS",
                 BlockStyle.CASTLE_STONE,
-                textSizeSp = 11f
+                textSizeSp = 10.5f
             ) {
                 startActivity(Intent(this, SettingsActivity::class.java))
             }.apply {
@@ -354,7 +368,7 @@ class MainMenuActivity : AppCompatActivity() {
 
         val footer = RetroUi.retroBody(
             this,
-            "v${BuildConfig.VERSION_NAME}  •  8 WORLDS • DIVA SHOP • 8 MINI-GAMES",
+            "v${BuildConfig.VERSION_NAME}  •  PLATFORMER • ARCADE • DIVA STUDIO PRO",
             9.5f,
             Color.parseColor("#CBD5E1")
         ).apply {
@@ -393,7 +407,10 @@ class MainMenuActivity : AppCompatActivity() {
         RetroUi.syncAudioSettings(this)
         com.erraticgalaxy.supermikubros.ads.AdManager.preloadRewarded(this)
         com.erraticgalaxy.supermikubros.ads.AdManager.preloadInterstitial(this)
-        try { bannerAdView?.resume() } catch (_: Throwable) {}
+        bannerAdView?.visibility = if (shop.adsRemoved) View.GONE else View.VISIBLE
+        if (!shop.adsRemoved) {
+            try { bannerAdView?.resume() } catch (_: Throwable) {}
+        }
         ChiptuneEngine.setPaused(false)
         ChiptuneEngine.playMusic(MusicTrack.TITLE)
 

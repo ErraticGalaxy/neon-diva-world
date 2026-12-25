@@ -82,6 +82,20 @@ class DivaShopActivity : AppCompatActivity() {
             }
         )
         header.addView(
+            RetroUi.brickButton(this, "💎 BUY DP", BlockStyle.QUESTION_GOLD, textSizeSp = 9.5f) {
+                com.erraticgalaxy.supermikubros.billing.BillingManager.showCoinStoreDialog(this) {
+                    if (shop.adsRemoved) {
+                        bannerAdView?.visibility = View.GONE
+                    }
+                    renderAll(rebuildTabs = false)
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = RetroUi.dp(context, 6f)
+                }
+            }
+        )
+        header.addView(
             RetroUi.brickButton(this, "🎬 +${com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP} DP", BlockStyle.PIPE_EMERALD, textSizeSp = 9.5f) {
                 com.erraticgalaxy.supermikubros.ads.AdManager.showRewarded(
                     activity = this,
@@ -98,7 +112,7 @@ class DivaShopActivity : AppCompatActivity() {
                 )
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = RetroUi.dp(context, 8f)
+                    marginEnd = RetroUi.dp(context, 6f)
                 }
             }
         )
@@ -508,11 +522,28 @@ class DivaShopActivity : AppCompatActivity() {
                 renderAll()
             }
             is ShopManager.PurchaseResult.NotEnoughPoints -> {
-                Toast.makeText(
-                    this,
-                    "Need ${res.missing} more DP! Clear stages or play Mini-Games to earn points.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Need ${res.missing} More 💎 DP")
+                    .setMessage("You need ${res.missing} more Diva Points to unlock ${item.title}.\n\nBeat stages, crush Arcade high scores, watch a Rewarded Ad, or grab a DP Pack in the Coin Store!")
+                    .setPositiveButton("💎 Buy DP Pack") { _, _ ->
+                        com.erraticgalaxy.supermikubros.billing.BillingManager.showCoinStoreDialog(this) {
+                            if (shop.adsRemoved) bannerAdView?.visibility = View.GONE
+                            renderAll(rebuildTabs = false)
+                        }
+                    }
+                    .setNeutralButton("🎬 Watch Ad (+${com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP} DP)") { _, _ ->
+                        com.erraticgalaxy.supermikubros.ads.AdManager.showRewarded(
+                            activity = this,
+                            onRewardEarned = {
+                                shop.addPoints(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP)
+                                ChiptuneEngine.playSfx(SfxType.SHOP_BUY)
+                                Toast.makeText(this, "+${com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP} 💎 DP earned!", Toast.LENGTH_SHORT).show()
+                                renderAll(rebuildTabs = false)
+                            }
+                        )
+                    }
+                    .setNegativeButton("Later", null)
+                    .show()
             }
             is ShopManager.PurchaseResult.AlreadyOwned -> renderAll()
         }

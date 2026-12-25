@@ -225,7 +225,7 @@ class DivaDrawingActivity : AppCompatActivity() {
                 canvasView.startLiveLesson(null)
                 refreshLessonBanner()
                 ChiptuneEngine.playSfx(SfxType.ONE_UP)
-                Toast.makeText(this, "🎉 Live Drawing complete! Tap 💾 SAVE to earn +40 DP!", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "🎉 Live Drawing complete! Tap 💾 SAVE to keep or share your masterpiece!", Toast.LENGTH_LONG).show()
             }
         }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = RetroUi.dp(context, 4f) } })
 
@@ -518,9 +518,8 @@ class DivaDrawingActivity : AppCompatActivity() {
             bmp.recycle()
             val totalSaved = artDir().listFiles { f -> f.extension == "png" }?.size ?: 1
             settings.recordMiniGameScore(MiniGameKind.PIXEL_DRAW.id, totalSaved)
-            shop.addPoints(40)
             ChiptuneEngine.playSfx(SfxType.ONE_UP)
-            Toast.makeText(this, "💾 HD Artwork saved (#$totalSaved)! +40 💎 DP! Open 🖼 GALLERY to Share or Export to Photos.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "💾 HD Artwork saved (#$totalSaved)! Open 🖼 GALLERY to Share or Export to Photos.", Toast.LENGTH_LONG).show()
         } catch (t: Throwable) {
             Toast.makeText(this, "Save failed: ${t.message}", Toast.LENGTH_SHORT).show()
         }

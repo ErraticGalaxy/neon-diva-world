@@ -35,7 +35,7 @@ class GameActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
     private lateinit var gameView: GameSurfaceView
-    private lateinit var engine: GameEngine
+    private lateinit var activeEngine: GameEngine
     private lateinit var overlayContainer: FrameLayout
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isTerminalOverlay = false
@@ -51,15 +51,15 @@ class GameActivity : AppCompatActivity() {
             setBackgroundColor(RetroUi.BG_DARK)
         }
 
-        engine = GameEngine(
+        activeEngine = GameEngine(
             character = settings.selectedCharacter,
             startingLives = settings.difficulty.startingLives,
             enableAudio = true,
             attractMode = false
         )
-        engine.loadLevel(startLevel, resetScore = true, keepPower = false)
+        activeEngine.loadLevel(startLevel, resetScore = true, keepPower = false)
 
-        engine.onStageCleared = { levelIdx, finalScore, hasNext ->
+        activeEngine.onStageCleared = { levelIdx, finalScore, hasNext ->
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     settings.markLevelCleared(levelIdx)
@@ -69,7 +69,7 @@ class GameActivity : AppCompatActivity() {
             }
         }
 
-        engine.onGameOver = { finalScore ->
+        activeEngine.onGameOver = { finalScore ->
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     val isNewRecord = finalScore > settings.highScore && finalScore > 0
@@ -79,11 +79,10 @@ class GameActivity : AppCompatActivity() {
             }
         }
 
-        gameView = GameSurfaceView(this).apply {
-            attachEngine(engine, enableControls = true)
-            onPauseRequested = {
-                mainHandler.post { togglePauseMenu() }
-            }
+        gameView = GameSurfaceView(this)
+        gameView.attachEngine(activeEngine, enableControls = true)
+        gameView.onPauseRequested = {
+            mainHandler.post { togglePauseMenu() }
         }
         root.addView(
             gameView,
@@ -108,7 +107,7 @@ class GameActivity : AppCompatActivity() {
 
     private fun togglePauseMenu() {
         // Never allow Pause/Back to dismiss a Game Over or Stage Clear modal into a frozen state!
-        if (isTerminalOverlay || engine.phase == GamePhase.GAME_OVER || engine.phase == GamePhase.LEVEL_CLEAR || engine.phase == GamePhase.ALL_CLEAR) {
+        if (isTerminalOverlay || activeEngine.phase == GamePhase.GAME_OVER || activeEngine.phase == GamePhase.LEVEL_CLEAR || activeEngine.phase == GamePhase.ALL_CLEAR) {
             return
         }
         if (overlayContainer.visibility == View.VISIBLE && gameView.paused) {
@@ -153,12 +152,12 @@ class GameActivity : AppCompatActivity() {
         gameView.paused = true
         ChiptuneEngine.setPaused(true)
 
-        val card = buildModalCard("⏸ PAUSED • WORLD ${engine.level.worldCode}", RetroUi.MIKU_TEAL)
+        val card = buildModalCard("⏸ PAUSED • WORLD ${activeEngine.level.worldCode}", RetroUi.MIKU_TEAL)
         card.addView(
             RetroUi.pillBadge(
                 this,
-                "${engine.character.displayName.uppercase()}  •  SCORE ${String.format("%06d", engine.score)}",
-                engine.character.hairColor,
+                "${activeEngine.character.displayName.uppercase()}  •  SCORE ${String.format("%06d", activeEngine.score)}",
+                activeEngine.character.hairColor,
                 10f
             ).apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -169,7 +168,7 @@ class GameActivity : AppCompatActivity() {
 
         addBrickModalBtn(card, "▶ RESUME GAME", BlockStyle.QUESTION_GOLD) { hideOverlayAndResume() }
         addBrickModalBtn(card, "↺ RESTART STAGE", BlockStyle.MARIO_BRICK_TEAL) {
-            engine.loadLevel(engine.levelIndex, resetScore = false, keepPower = false)
+            activeEngine.loadLevel(activeEngine.levelIndex, resetScore = false, keepPower = false)
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "⚙ SETTINGS", BlockStyle.CASTLE_STONE) {
@@ -184,10 +183,10 @@ class GameActivity : AppCompatActivity() {
         isTerminalOverlay = true
         gameView.paused = true
 
-        val title = if (hasNext) "★ WORLD ${engine.level.worldCode} CLEAR! ★" else "🏆 ALL WORLDS CLEAR! 🏆"
+        val title = if (hasNext) "★ WORLD ${activeEngine.level.worldCode} CLEAR! ★" else "🏆 ALL WORLDS CLEAR! 🏆"
         val card = buildModalCard(title, RetroUi.GOLD)
 
-        val spriteBmp = PixelArtSprites.getCrispUiCharacterBitmap(engine.character, SpritePose.JUMP, facingRight = true, firePower = false)
+        val spriteBmp = PixelArtSprites.getCrispUiCharacterBitmap(activeEngine.character, SpritePose.JUMP, facingRight = true, firePower = false)
         card.addView(ImageView(this).apply {
             setImageDrawable(BitmapDrawable(resources, spriteBmp).apply {
                 paint.isFilterBitmap = false
@@ -201,8 +200,8 @@ class GameActivity : AppCompatActivity() {
         card.addView(
             RetroUi.retroBody(
                 this,
-                if (hasNext) "${engine.character.displayName} rocked the stage!\nSCORE: ${String.format("%06d", finalScore)}"
-                else "CONGRATULATIONS!\n${engine.character.displayName} defeated the Glitch-Diva Mech!\nFINAL SCORE: ${String.format("%06d", finalScore)}",
+                if (hasNext) "${activeEngine.character.displayName} rocked the stage!\nSCORE: ${String.format("%06d", finalScore)}"
+                else "CONGRATULATIONS!\n${activeEngine.character.displayName} defeated the Glitch-Diva Mech!\nFINAL SCORE: ${String.format("%06d", finalScore)}",
                 12f,
                 RetroUi.TEXT_WHITE
             ).apply {
@@ -213,12 +212,12 @@ class GameActivity : AppCompatActivity() {
 
         if (hasNext) {
             addBrickModalBtn(card, "▶ NEXT WORLD (${LevelLibrary.allLevelsMeta[levelIdx + 1].worldCode})", BlockStyle.QUESTION_GOLD) {
-                engine.loadLevel(levelIdx + 1, resetScore = false, keepPower = true)
+                activeEngine.loadLevel(levelIdx + 1, resetScore = false, keepPower = true)
                 hideOverlayAndResume()
             }
         }
         addBrickModalBtn(card, "↺ REPLAY STAGE", BlockStyle.MARIO_BRICK_TEAL) {
-            engine.loadLevel(levelIdx, resetScore = false, keepPower = false)
+            activeEngine.loadLevel(levelIdx, resetScore = false, keepPower = false)
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "⌂ MAIN MENU", BlockStyle.CASTLE_STONE) { finish() }
@@ -232,7 +231,7 @@ class GameActivity : AppCompatActivity() {
 
         val card = buildModalCard("GAME OVER", Color.parseColor("#FF4D6D"))
 
-        val spriteBmp = PixelArtSprites.getCrispUiCharacterBitmap(engine.character, SpritePose.IDLE, facingRight = true, firePower = false)
+        val spriteBmp = PixelArtSprites.getCrispUiCharacterBitmap(activeEngine.character, SpritePose.IDLE, facingRight = true, firePower = false)
         card.addView(ImageView(this).apply {
             setImageDrawable(BitmapDrawable(resources, spriteBmp).apply {
                 paint.isFilterBitmap = false
@@ -254,7 +253,7 @@ class GameActivity : AppCompatActivity() {
         card.addView(
             RetroUi.retroBody(
                 this,
-                "OUT OF LIVES IN WORLD ${engine.level.worldCode}\nSCORE: ${String.format("%06d", finalScore)}   •   BEST: ${String.format("%06d", settings.highScore)}",
+                "OUT OF LIVES IN WORLD ${activeEngine.level.worldCode}\nSCORE: ${String.format("%06d", finalScore)}   •   BEST: ${String.format("%06d", settings.highScore)}",
                 11f,
                 RetroUi.GOLD
             ).apply {
@@ -264,8 +263,8 @@ class GameActivity : AppCompatActivity() {
         )
 
         addBrickModalBtn(card, "↺ TRY AGAIN", BlockStyle.QUESTION_GOLD) {
-            engine.lives = settings.difficulty.startingLives
-            engine.loadLevel(engine.levelIndex, resetScore = true, keepPower = false)
+            activeEngine.lives = settings.difficulty.startingLives
+            activeEngine.loadLevel(activeEngine.levelIndex, resetScore = true, keepPower = false)
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "★ CHANGE CHARACTER", BlockStyle.MARIO_BRICK_PINK) {

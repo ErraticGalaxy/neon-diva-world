@@ -33,6 +33,9 @@ class PixelBlockDrawable(
     private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private var alphaVal = 255
+    private var cachedFaceShader: LinearGradient? = null
+    private var cachedTop = -1f
+    private var cachedBot = -1f
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -114,7 +117,12 @@ class PixelBlockDrawable(
         val faceBottom = h - border - lip
         if (faceBottom <= faceTop + 1f || faceRight <= faceLeft + 1f) return
 
-        fillPaint.shader = LinearGradient(0f, faceTop, 0f, faceBottom, topCol, botCol, Shader.TileMode.CLAMP)
+        if (cachedFaceShader == null || cachedTop != faceTop || cachedBot != faceBottom) {
+            cachedTop = faceTop
+            cachedBot = faceBottom
+            cachedFaceShader = LinearGradient(0f, faceTop, 0f, faceBottom, topCol, botCol, Shader.TileMode.CLAMP)
+        }
+        fillPaint.shader = cachedFaceShader
         rect.set(faceLeft, faceTop, faceRight, faceBottom)
         canvas.drawRoundRect(rect, rad * 0.65f, rad * 0.65f, fillPaint)
         fillPaint.shader = null
@@ -270,6 +278,9 @@ class BoltedPlaqueDrawable(
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private var cachedShader: LinearGradient? = null
+    private var cachedInset = -1f
+    private var cachedH = -1f
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -290,10 +301,15 @@ class BoltedPlaqueDrawable(
         rect.set(outer, outer, w - outer, h - outer)
         canvas.drawRoundRect(rect, rad * 0.85f, rad * 0.85f, paint)
 
-        // Deep gradient plaque interior
+        // Deep gradient plaque interior (cached per height)
         val inset = outer + 2.5f * density
         if (h - inset > inset + 1f && w - inset > inset + 1f) {
-            paint.shader = LinearGradient(0f, inset, 0f, h - inset, fillTop, fillBottom, Shader.TileMode.CLAMP)
+            if (cachedShader == null || cachedInset != inset || cachedH != h) {
+                cachedInset = inset
+                cachedH = h
+                cachedShader = LinearGradient(0f, inset, 0f, h - inset, fillTop, fillBottom, Shader.TileMode.CLAMP)
+            }
+            paint.shader = cachedShader
             rect.set(inset, inset, w - inset, h - inset)
             canvas.drawRoundRect(rect, rad * 0.72f, rad * 0.72f, paint)
             paint.shader = null

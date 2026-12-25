@@ -88,6 +88,18 @@ class GameSurfaceView @JvmOverloads constructor(
         color = Color.argb(38, 0, 0, 0)
         strokeWidth = 2f
     }
+    private val scanlineFillPaint = Paint().apply {
+        val pat = android.graphics.Bitmap.createBitmap(1, 6, android.graphics.Bitmap.Config.ARGB_8888)
+        pat.setPixel(0, 0, Color.argb(36, 0, 0, 0))
+        pat.setPixel(0, 1, Color.argb(36, 0, 0, 0))
+        shader = android.graphics.BitmapShader(pat, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
+    private var cachedSkyShader: LinearGradient? = null
+    private var cachedSkyTheme: LevelTheme? = null
+    private var cachedSkyH = -1f
+    private var cachedDeckShader: LinearGradient? = null
+    private var cachedDeckTop = -1f
+    private var cachedDeckBot = -1f
     private val dstRect = RectF()
 
     private var currentFps = 60
@@ -156,11 +168,13 @@ class GameSurfaceView @JvmOverloads constructor(
 
     fun stopLoop() {
         running = false
+        val t = renderThread
+        renderThread = null
         try {
-            renderThread?.join(500)
+            t?.interrupt()
+            t?.join(150)
         } catch (_: InterruptedException) {
         }
-        renderThread = null
     }
 
     private var lastLayoutScale = -1f
@@ -313,6 +327,15 @@ class GameSurfaceView @JvmOverloads constructor(
             val frameSec = ((nowNs - lastNs) / 1_000_000_000.0).toFloat().coerceAtMost(0.08f)
             lastNs = nowNs
 
+            if (paused) {
+                try {
+                    Thread.sleep(45L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                continue
+            }
+
             if (!paused) {
                 accumulator += frameSec
                 val vpTiles = computeViewportTilesWidth(width.toFloat(), height.toFloat())
@@ -328,9 +351,17 @@ class GameSurfaceView @JvmOverloads constructor(
             }
 
             val canvas = try {
-                holder.lockCanvas()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    holder.lockHardwareCanvas()
+                } else {
+                    holder.lockCanvas()
+                }
             } catch (_: Throwable) {
-                null
+                try {
+                    holder.lockCanvas()
+                } catch (_: Throwable) {
+                    null
+                }
             }
 
             if (canvas != null) {
@@ -444,6 +475,32 @@ class GameSurfaceView @JvmOverloads constructor(
         val startCol = max(0, kotlin.math.floor(engine.cameraX).toInt() - 1)
         val endCol = min(engine.level.width - 1, kotlin.math.ceil(engine.cameraX + w / tilePx).toInt() + 1)
         val beatWarnBlink = engine.beatWarningFlash && ((engine.animClock * 16f).toInt() % 2 == 0)
+        val beatWarnFrame = if (beatWarnBlink) 1 else 0
+        val halfAnim = animFrame / 2
+
+        // Pre-fetch tile bitmaps once per frame (eliminates 250+ String allocations & map lookups per frame!)
+        val groundBmp = PixelArtSprites.getTile("GROUND", theme)
+        val brickBmp = PixelArtSprites.getTile("BRICK", theme)
+        val qBlockBmp = PixelArtSprites.getTile("QBLOCK", theme, animFrame)
+        val usedBmp = PixelArtSprites.getTile("USED", theme)
+        val hardBmp = PixelArtSprites.getTile("HARD", theme)
+        val pipeTlBmp = PixelArtSprites.getTile("PIPE_TL", theme, halfAnim)
+        val pipeTrBmp = PixelArtSprites.getTile("PIPE_TR", theme, halfAnim)
+        val warpTlBmp = PixelArtSprites.getTile("WARP_PIPE_TL", theme, halfAnim)
+        val warpTrBmp = PixelArtSprites.getTile("WARP_PIPE_TR", theme, halfAnim)
+        val pipeBlBmp = PixelArtSprites.getTile("PIPE_BL", theme)
+        val pipeBrBmp = PixelArtSprites.getTile("PIPE_BR", theme)
+        val bridgeBmp = PixelArtSprites.getTile("BRIDGE", theme)
+        val lavaBmp = PixelArtSprites.getTile("LAVA", theme, animFrame)
+        val coinBmp = PixelArtSprites.getTile("COIN", theme, animFrame)
+        val axeBmp = PixelArtSprites.getTile("AXE", theme, animFrame)
+        val starCoinBmp = PixelArtSprites.getTile("STAR_COIN", theme, animFrame)
+        val beatPinkBmp = PixelArtSprites.getTile(if (engine.beatPhaseA) "BEAT_PINK_ON" else "BEAT_PINK_OFF", theme, beatWarnFrame)
+        val beatTealBmp = PixelArtSprites.getTile(if (!engine.beatPhaseA) "BEAT_TEAL_ON" else "BEAT_TEAL_OFF", theme, beatWarnFrame)
+        val crackedBmp = PixelArtSprites.getTile("CRACKED_BLOCK", theme)
+        val speedPadBmp = PixelArtSprites.getTile("SPEED_PAD", theme, animFrame)
+        val cannonBmp = PixelArtSprites.getTile("CANNON", theme)
+        val hasBumps = engine.bumpedBlocks.isNotEmpty()
 
         for (ty in 0 until engine.level.height) {
             for (tx in startCol..endCol) {
@@ -453,42 +510,39 @@ class GameSurfaceView @JvmOverloads constructor(
                 val screenX = tx * tilePx - camPx
                 var screenY = ty * tilePx
 
-                // Bump bounce offset
-                val bump = engine.bumpedBlocks.firstOrNull { it.tx == tx && it.ty == ty }
-                if (bump != null) {
-                    screenY -= sin((bump.timer / 0.16f) * Math.PI).toFloat() * tilePx * 0.28f
+                // Bump bounce offset (skip scan when no blocks are bumping)
+                if (hasBumps) {
+                    val bump = engine.bumpedBlocks.firstOrNull { it.tx == tx && it.ty == ty }
+                    if (bump != null) {
+                        screenY -= sin((bump.timer / 0.16f) * Math.PI).toFloat() * tilePx * 0.28f
+                    }
                 }
 
                 dstRect.set(screenX, screenY, screenX + tilePx + 0.5f, screenY + tilePx + 0.5f)
 
                 when (tile) {
-                    TileType.GROUND -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("GROUND", theme), dstRect)
-                    TileType.BRICK, TileType.MULTI_COIN_BRICK ->
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRICK", theme), dstRect)
-                    TileType.Q_COIN, TileType.Q_POWER, TileType.Q_STAR, TileType.Q_ONE_UP ->
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("QBLOCK", theme, animFrame), dstRect)
-                    TileType.USED -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("USED", theme), dstRect)
-                    TileType.HARD -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("HARD", theme), dstRect)
+                    TileType.GROUND -> PixelArtSprites.drawScaled(canvas, groundBmp, dstRect)
+                    TileType.BRICK, TileType.MULTI_COIN_BRICK -> PixelArtSprites.drawScaled(canvas, brickBmp, dstRect)
+                    TileType.Q_COIN, TileType.Q_POWER, TileType.Q_STAR, TileType.Q_ONE_UP -> PixelArtSprites.drawScaled(canvas, qBlockBmp, dstRect)
+                    TileType.USED -> PixelArtSprites.drawScaled(canvas, usedBmp, dstRect)
+                    TileType.HARD -> PixelArtSprites.drawScaled(canvas, hardBmp, dstRect)
                     TileType.PIPE_TL -> {
                         val isWarp = engine.level.warpPipes.any { it.entryPipeX == tx && it.entryPipeTopY == ty }
-                        val key = if (isWarp) "WARP_PIPE_TL" else "PIPE_TL"
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame / 2), dstRect)
+                        PixelArtSprites.drawScaled(canvas, if (isWarp) warpTlBmp else pipeTlBmp, dstRect)
                     }
                     TileType.PIPE_TR -> {
                         val isWarp = engine.level.warpPipes.any { it.entryPipeX + 1 == tx && it.entryPipeTopY == ty }
-                        val key = if (isWarp) "WARP_PIPE_TR" else "PIPE_TR"
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame / 2), dstRect)
+                        PixelArtSprites.drawScaled(canvas, if (isWarp) warpTrBmp else pipeTrBmp, dstRect)
                     }
-                    TileType.PIPE_BL -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_BL", theme), dstRect)
-                    TileType.PIPE_BR -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_BR", theme), dstRect)
-                    TileType.BRIDGE -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRIDGE", theme), dstRect)
-                    TileType.LAVA -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("LAVA", theme, animFrame), dstRect)
-                    TileType.COIN -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("COIN", theme, animFrame), dstRect)
-                    TileType.AXE_SWITCH -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("AXE", theme, animFrame), dstRect)
+                    TileType.PIPE_BL -> PixelArtSprites.drawScaled(canvas, pipeBlBmp, dstRect)
+                    TileType.PIPE_BR -> PixelArtSprites.drawScaled(canvas, pipeBrBmp, dstRect)
+                    TileType.BRIDGE -> PixelArtSprites.drawScaled(canvas, bridgeBmp, dstRect)
+                    TileType.LAVA -> PixelArtSprites.drawScaled(canvas, lavaBmp, dstRect)
+                    TileType.COIN -> PixelArtSprites.drawScaled(canvas, coinBmp, dstRect)
+                    TileType.AXE_SWITCH -> PixelArtSprites.drawScaled(canvas, axeBmp, dstRect)
                     TileType.CHECKPOINT -> {
                         val lit = engine.checkpointActivated && engine.checkpointTileX == tx && engine.checkpointTileY == ty
                         if (lit) {
-                            // Vertical concert spotlight beam over lit mic stand!
                             shapePaint.color = engine.character.hairColor
                             shapePaint.alpha = 46
                             canvas.drawRect(screenX + tilePx * 0.15f, 0f, screenX + tilePx * 0.85f, screenY + tilePx, shapePaint)
@@ -496,12 +550,11 @@ class GameSurfaceView @JvmOverloads constructor(
                         }
                         PixelArtSprites.drawScaled(
                             canvas,
-                            PixelArtSprites.getTile(if (lit) "CHECKPOINT_ON" else "CHECKPOINT_OFF", theme, animFrame / 2),
+                            PixelArtSprites.getTile(if (lit) "CHECKPOINT_ON" else "CHECKPOINT_OFF", theme, halfAnim),
                             dstRect
                         )
                     }
                     TileType.STAR_COIN -> {
-                        // Oversized gleaming Golden Star Note with soft halo!
                         val bob = sin(engine.animClock * 4.5 + tx).toFloat() * tilePx * 0.12f
                         shapePaint.color = Color.argb(75, 255, 213, 79)
                         canvas.drawCircle(screenX + tilePx * 0.5f, screenY + tilePx * 0.5f + bob, tilePx * 0.68f, shapePaint)
@@ -511,19 +564,13 @@ class GameSurfaceView @JvmOverloads constructor(
                             screenX + tilePx * 1.12f,
                             screenY + tilePx * 1.12f + bob
                         )
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("STAR_COIN", theme, animFrame), dstRect)
+                        PixelArtSprites.drawScaled(canvas, starCoinBmp, dstRect)
                     }
-                    TileType.BEAT_PINK -> {
-                        val key = if (engine.beatPhaseA) "BEAT_PINK_ON" else "BEAT_PINK_OFF"
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, if (beatWarnBlink) 1 else 0), dstRect)
-                    }
-                    TileType.BEAT_TEAL -> {
-                        val key = if (!engine.beatPhaseA) "BEAT_TEAL_ON" else "BEAT_TEAL_OFF"
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, if (beatWarnBlink) 1 else 0), dstRect)
-                    }
-                    TileType.CRACKED_BLOCK -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("CRACKED_BLOCK", theme), dstRect)
-                    TileType.SPEED_PAD -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("SPEED_PAD", theme, animFrame), dstRect)
-                    TileType.CANNON -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("CANNON", theme), dstRect)
+                    TileType.BEAT_PINK -> PixelArtSprites.drawScaled(canvas, beatPinkBmp, dstRect)
+                    TileType.BEAT_TEAL -> PixelArtSprites.drawScaled(canvas, beatTealBmp, dstRect)
+                    TileType.CRACKED_BLOCK -> PixelArtSprites.drawScaled(canvas, crackedBmp, dstRect)
+                    TileType.SPEED_PAD -> PixelArtSprites.drawScaled(canvas, speedPadBmp, dstRect)
+                    TileType.CANNON -> PixelArtSprites.drawScaled(canvas, cannonBmp, dstRect)
                     TileType.FLAGPOLE -> {
                         shapePaint.color = Color.parseColor("#E2E8F0")
                         canvas.drawRect(screenX + tilePx * 0.44f, screenY, screenX + tilePx * 0.56f, screenY + tilePx, shapePaint)
@@ -533,7 +580,6 @@ class GameSurfaceView @JvmOverloads constructor(
                         canvas.drawRect(screenX + tilePx * 0.44f, screenY + tilePx * 0.45f, screenX + tilePx * 0.56f, screenY + tilePx, shapePaint)
                         shapePaint.color = Color.parseColor("#39C5BB")
                         canvas.drawCircle(screenX + tilePx * 0.5f, screenY + tilePx * 0.4f, tilePx * 0.28f, shapePaint)
-                        // Draw musical flag sliding down the pole!
                         val flagTopPx = engine.flagSlideY * tilePx
                         shapePaint.color = Color.parseColor("#FF4D8D")
                         canvas.drawRect(screenX - tilePx * 1.15f, flagTopPx, screenX + tilePx * 0.44f, flagTopPx + tilePx * 0.8f, shapePaint)
@@ -714,13 +760,9 @@ class GameSurfaceView @JvmOverloads constructor(
         }
         hudPaint.color = Color.WHITE
 
-        // 9. Optional CRT Retro Scanlines (over world viewport)
+        // 9. Optional CRT Retro Scanlines (single GPU BitmapShader draw call!)
         if (settings.crtScanlines) {
-            var y = 0f
-            while (y < worldH) {
-                canvas.drawLine(0f, y, w, y, scanlinePaint)
-                y += 6f
-            }
+            canvas.drawRect(0f, 0f, w, worldH, scanlineFillPaint)
         }
 
         // End playable world clip
@@ -728,12 +770,17 @@ class GameSurfaceView @JvmOverloads constructor(
 
         // 9b. Sleek Neon Arcade Control Deck (Raised Stage mode keeps buttons completely below the player!)
         if (worldH < h - 1f) {
-            bgPaint.shader = LinearGradient(
-                0f, worldH, 0f, h,
-                Color.parseColor("#0B0F24"),
-                Color.parseColor("#161D3A"),
-                Shader.TileMode.CLAMP
-            )
+            if (cachedDeckShader == null || cachedDeckTop != worldH || cachedDeckBot != h) {
+                cachedDeckTop = worldH
+                cachedDeckBot = h
+                cachedDeckShader = LinearGradient(
+                    0f, worldH, 0f, h,
+                    Color.parseColor("#0B0F24"),
+                    Color.parseColor("#161D3A"),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            bgPaint.shader = cachedDeckShader
             canvas.drawRect(0f, worldH, w, h, bgPaint)
             bgPaint.shader = null
 
@@ -796,17 +843,22 @@ class GameSurfaceView @JvmOverloads constructor(
     }
 
     private fun drawParallaxBackground(canvas: Canvas, w: Float, h: Float, tilePx: Float, theme: LevelTheme) {
-        val (topColor, botColor) = when (theme) {
-            LevelTheme.MELODY_MEADOW -> Color.parseColor("#1D3E8A") to Color.parseColor("#6CE5F5")
-            LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#080B1A") to Color.parseColor("#1A1F4A")
-            LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#3B267D") to Color.parseColor("#FFA5C8")
-            LevelTheme.DIVA_CASTLE -> Color.parseColor("#120918") to Color.parseColor("#3B1028")
-            LevelTheme.SAKURA_HARBOR -> Color.parseColor("#5B247A") to Color.parseColor("#FF9A9E")
-            LevelTheme.CYBER_SUBWAY -> Color.parseColor("#09061A") to Color.parseColor("#2A1459")
-            LevelTheme.STARLIGHT_CONCERT -> Color.parseColor("#060B24") to Color.parseColor("#1E3A8A")
-            LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#140621") to Color.parseColor("#4C1D5F")
+        if (cachedSkyShader == null || cachedSkyTheme != theme || cachedSkyH != h) {
+            val (topColor, botColor) = when (theme) {
+                LevelTheme.MELODY_MEADOW -> Color.parseColor("#1D3E8A") to Color.parseColor("#6CE5F5")
+                LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#080B1A") to Color.parseColor("#1A1F4A")
+                LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#3B267D") to Color.parseColor("#FFA5C8")
+                LevelTheme.DIVA_CASTLE -> Color.parseColor("#120918") to Color.parseColor("#3B1028")
+                LevelTheme.SAKURA_HARBOR -> Color.parseColor("#5B247A") to Color.parseColor("#FF9A9E")
+                LevelTheme.CYBER_SUBWAY -> Color.parseColor("#09061A") to Color.parseColor("#2A1459")
+                LevelTheme.STARLIGHT_CONCERT -> Color.parseColor("#060B24") to Color.parseColor("#1E3A8A")
+                LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#140621") to Color.parseColor("#4C1D5F")
+            }
+            cachedSkyTheme = theme
+            cachedSkyH = h
+            cachedSkyShader = LinearGradient(0f, 0f, 0f, h.coerceAtLeast(2f), topColor, botColor, Shader.TileMode.CLAMP)
         }
-        bgPaint.shader = LinearGradient(0f, 0f, 0f, h, topColor, botColor, Shader.TileMode.CLAMP)
+        bgPaint.shader = cachedSkyShader
         canvas.drawRect(0f, 0f, w, h, bgPaint)
         bgPaint.shader = null
 

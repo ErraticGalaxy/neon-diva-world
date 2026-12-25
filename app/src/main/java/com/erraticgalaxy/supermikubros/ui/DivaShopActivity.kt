@@ -151,7 +151,6 @@ class DivaShopActivity : AppCompatActivity() {
 
         setContentView(rootLayout)
         RetroUi.applyImmersiveFullscreen(this)
-        renderAll()
     }
 
     override fun onResume() {
@@ -159,21 +158,20 @@ class DivaShopActivity : AppCompatActivity() {
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
         ChiptuneEngine.setPaused(false)
-        previewStage.active = true
-        previewStage.postInvalidateOnAnimation()
-        renderAll()
+        previewStage.setRunning(true)
+        renderAll(rebuildTabs = true)
     }
 
     override fun onPause() {
         super.onPause()
-        previewStage.active = false
+        previewStage.setRunning(false)
         if (previewingTrack != null) {
             previewingTrack = null
             ChiptuneEngine.playMusic(MusicTrack.TITLE)
         }
     }
 
-    private fun renderAll() {
+    private fun renderAll(rebuildTabs: Boolean = false) {
         val previewTheme = previewItem?.takeIf { it.category == ShopCategory.THEMES }
         rootLayout.background = if (previewTheme != null) {
             GradientDrawable(GradientDrawable.Orientation.TL_BR, UiTheme.fromShopItem(previewTheme).gradientColors)
@@ -181,7 +179,9 @@ class DivaShopActivity : AppCompatActivity() {
             RetroUi.screenGradientBg()
         }
         balanceBadge.text = "💎 ${shop.balance} DP"
-        renderTabs()
+        if (rebuildTabs || tabRow.childCount == 0) {
+            renderTabs()
+        }
         renderItems()
         refreshPreviewSprite()
         refreshLoadoutSummary()
@@ -193,9 +193,11 @@ class DivaShopActivity : AppCompatActivity() {
             val selected = cat == activeCategory
             val style = if (selected) BlockStyle.QUESTION_GOLD else BlockStyle.CASTLE_STONE
             val btn = RetroUi.brickButton(this, "${cat.icon} ${cat.label}", style, textSizeSp = 10f) {
-                activeCategory = cat
-                previewItem = null
-                renderAll()
+                if (activeCategory != cat) {
+                    activeCategory = cat
+                    previewItem = null
+                    renderAll(rebuildTabs = true)
+                }
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (idx < ShopCategory.entries.lastIndex) marginEnd = RetroUi.dp(context, 6f)
@@ -503,7 +505,7 @@ class DivaShopActivity : AppCompatActivity() {
     private class FittingRoomPreviewView(context: Context) : View(context) {
         var character: PlayableCharacter = PlayableCharacter.MIKU
         var cosmetics: Cosmetics = Cosmetics()
-        var active: Boolean = true
+        private var running: Boolean = false
 
         private data class TrailPt(
             var x: Float,
@@ -528,6 +530,31 @@ class DivaShopActivity : AppCompatActivity() {
         private var stepCounter = 0
         private var animClock = 0f
 
+        private val tickRunnable = object : Runnable {
+            override fun run() {
+                if (!running || !isAttachedToWindow) return
+                invalidate()
+                // 20 FPS when streaming a trail preview; gentle 5 FPS when idle — zero UI thread starvation on tablets!
+                val delayMs = if (cosmetics.trailId != null) 50L else 200L
+                postDelayed(this, delayMs)
+            }
+        }
+
+        fun setRunning(active: Boolean) {
+            running = active
+            removeCallbacks(tickRunnable)
+            if (active) {
+                lastMs = System.currentTimeMillis()
+                post(tickRunnable)
+            }
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(tickRunnable)
+            running = false
+            super.onDetachedFromWindow()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
@@ -535,7 +562,7 @@ class DivaShopActivity : AppCompatActivity() {
             if (w <= 0f || h <= 0f) return
 
             val now = System.currentTimeMillis()
-            val dt = ((now - lastMs) / 1000f).coerceIn(0.004f, 0.05f)
+            val dt = ((now - lastMs) / 1000f).coerceIn(0.01f, 0.22f)
             lastMs = now
             animClock += dt
 
@@ -559,7 +586,7 @@ class DivaShopActivity : AppCompatActivity() {
             if (trailId != null) {
                 spawnAcc -= dt
                 if (spawnAcc <= 0f) {
-                    spawnAcc = if (trailId == "trail_rainbow") 0.045f else 0.085f
+                    spawnAcc = if (trailId == "trail_rainbow") 0.055f else 0.095f
                     val px = divaX - spriteW * 0.32f
                     val py = floorY - spriteH * (0.24f + Math.random().toFloat() * 0.52f)
                     val speedX = -w * (0.42f + Math.random().toFloat() * 0.16f)
@@ -587,6 +614,7 @@ class DivaShopActivity : AppCompatActivity() {
                             trailPts += TrailPt(px, py, speedX * 1.15f, (Math.random().toFloat() - 0.5f) * h * 0.10f, col, 0.70f, 0.70f, null)
                         }
                     }
+                    if (trailPts.size > 24) trailPts.removeAt(0)
                 }
             } else {
                 trailPts.clear()
@@ -632,8 +660,6 @@ class DivaShopActivity : AppCompatActivity() {
             val bmp = PixelArtSprites.getCharacterSprite(character, pose, facingRight = true, firePower = false, cosmetics = cosmetics)
             dst.set(divaX - spriteW * 0.5f, floorY - spriteH + bounceY, divaX + spriteW * 0.5f, floorY + bounceY)
             PixelArtSprites.drawScaled(canvas, bmp, dst)
-
-            if (active) postInvalidateOnAnimation()
         }
     }
 }

@@ -47,6 +47,7 @@ class MainMenuActivity : AppCompatActivity() {
     private lateinit var shop: com.erraticgalaxy.supermikubros.data.ShopManager
     private lateinit var bgGameView: GameSurfaceView
     private lateinit var scrimView: View
+    private lateinit var logoBanner: SuperMikuLogoView
     private lateinit var heroStageView: DivaStagePreviewView
     private lateinit var heroCard: LinearLayout
     private lateinit var heroNameText: TextView
@@ -99,7 +100,7 @@ class MainMenuActivity : AppCompatActivity() {
         }
 
         // Top Fancy Bolted Mario-Style Arcade Title Sign!
-        val logoBanner = SuperMikuLogoView(this).apply {
+        logoBanner = SuperMikuLogoView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 92f)).apply {
                 bottomMargin = RetroUi.dp(context, 8f)
             }
@@ -362,8 +363,11 @@ class MainMenuActivity : AppCompatActivity() {
         val chosen = settings.selectedCharacter
         bgGameView.updateEngine { it.character = chosen }
         bgGameView.paused = false
+        logoBanner.active = true
+        logoBanner.postInvalidateDelayed(33L)
         heroStageView.character = chosen
-        heroStageView.invalidate()
+        heroStageView.active = true
+        heroStageView.postInvalidateDelayed(33L)
         heroCard.background = RetroUi.panelBackground(this, Color.parseColor("#E8131B3A"), chosen.hairColor)
         heroNameText.text = chosen.displayName.uppercase()
         heroNameText.setTextColor(chosen.hairColor)
@@ -400,6 +404,8 @@ class MainMenuActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         bgGameView.paused = true
+        logoBanner.active = false
+        heroStageView.active = false
         ChiptuneEngine.setPaused(true)
     }
 
@@ -413,6 +419,7 @@ class MainMenuActivity : AppCompatActivity() {
      * sweeping gloss glint, corner rivets, spinning pixel coins, and floating music notes!
      */
     private class SuperMikuLogoView(context: Context) : View(context) {
+        var active = true
         private val startMs = System.currentTimeMillis()
         private val displayFont = RetroUi.fontDisplay(context)
         private val pixelFont = RetroUi.fontUiBold(context)
@@ -528,7 +535,7 @@ class MainMenuActivity : AppCompatActivity() {
             subPaint.color = RetroUi.GOLD
             canvas.drawText("16-BIT SYNTH PLATFORMER • 8 PLAYABLE DIVAS", cx, signBottom - 8f, subPaint)
 
-            postInvalidateOnAnimation()
+            if (active && isAttachedToWindow) postInvalidateDelayed(40L)
         }
 
         private fun drawOutlinedArcadeWord(
@@ -576,6 +583,7 @@ class MainMenuActivity : AppCompatActivity() {
      */
     private class DivaStagePreviewView(context: Context) : View(context) {
         var character: PlayableCharacter = PlayableCharacter.MIKU
+        var active: Boolean = true
         private val startMs = System.currentTimeMillis()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val dst = RectF()
@@ -637,7 +645,7 @@ class MainMenuActivity : AppCompatActivity() {
             dst.set(cx - spriteW * 0.5f, floorY - spriteH - bounce, cx + spriteW * 0.5f, floorY - bounce)
             PixelArtSprites.drawScaled(canvas, bmp, dst)
 
-            postInvalidateOnAnimation()
+            if (active && isAttachedToWindow) postInvalidateDelayed(40L)
         }
     }
 }

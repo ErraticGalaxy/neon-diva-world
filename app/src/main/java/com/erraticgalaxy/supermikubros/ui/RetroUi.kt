@@ -397,7 +397,7 @@ object RetroUi {
         if (!GitHubUpdater.canInstallPackages(activity)) {
             AlertDialog.Builder(activity)
                 .setTitle("Allow App Installs")
-                .setMessage("Android requires permission to install updates from Super Miku Bros. Tap Settings, enable 'Allow from this source', then retry.")
+                .setMessage("Android requires permission to install updates from Super Miku Girls. Tap Settings, enable 'Allow from this source', then retry.")
                 .setPositiveButton("Open Settings") { _, _ ->
                     try {
                         activity.startActivity(GitHubUpdater.buildInstallPermissionIntent(activity))

@@ -438,7 +438,7 @@ class MainMenuActivity : AppCompatActivity() {
                 PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
             }
 
-            // Stacked Chunky 3D Outlined Title: "SUPER" (gold) + "MIKU BROS." (teal + pink!)
+            // Stacked Chunky 3D Outlined Title: "SUPER" (gold) + "MIKU GIRLS" (teal + pink!)
             val superSize = min(h * 0.28f, signW * 0.075f)
             val mainSize = min(h * 0.50f, signW * 0.115f)
 
@@ -448,21 +448,21 @@ class MainMenuActivity : AppCompatActivity() {
                 Color.parseColor("#FFF59D"), Color.parseColor("#FFA000"), Color.parseColor("#4A1400")
             )
 
-            // Measure "MIKU " and "BROS." to color them distinctly side-by-side!
+            // Measure "MIKU " and "GIRLS" to color them distinctly side-by-side!
             val mainY = signTop + h * 0.77f + bob
             textFill.textSize = mainSize
             val mikuW = textFill.measureText("MIKU ")
-            val brosW = textFill.measureText("BROS.")
-            val totalW = mikuW + brosW
+            val girlsW = textFill.measureText("GIRLS")
+            val totalW = mikuW + girlsW
             val mikuCx = cx - totalW * 0.5f + mikuW * 0.5f
-            val brosCx = cx + totalW * 0.5f - brosW * 0.5f
+            val girlsCx = cx + totalW * 0.5f - girlsW * 0.5f
 
             drawOutlinedArcadeWord(
                 canvas, "MIKU ", mikuCx, mainY, mainSize,
                 Color.parseColor("#D8FFFD"), Color.parseColor("#24B8AE"), Color.parseColor("#0A2D36")
             )
             drawOutlinedArcadeWord(
-                canvas, "BROS.", brosCx, mainY, mainSize,
+                canvas, "GIRLS", girlsCx, mainY, mainSize,
                 Color.parseColor("#FFB3D1"), Color.parseColor("#FF2E7A"), Color.parseColor("#4A0823")
             )
 

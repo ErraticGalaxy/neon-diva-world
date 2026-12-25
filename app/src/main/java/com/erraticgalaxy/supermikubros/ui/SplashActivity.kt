@@ -216,11 +216,11 @@ class SplashActivity : AppCompatActivity() {
             titleStrokePaint.strokeWidth = (tSize * 0.16f).coerceAtLeast(6f)
 
             titleStrokePaint.color = Color.argb(fadeAlpha, 8, 10, 22)
-            canvas.drawText("SUPER MIKU BROS.", cx + 5f, titleY + 6f, titleStrokePaint)
+            canvas.drawText("SUPER MIKU GIRLS", cx + 5f, titleY + 6f, titleStrokePaint)
             titlePaint.color = Color.argb(fadeAlpha, 255, 77, 141)
-            canvas.drawText("SUPER MIKU BROS.", cx + 3f, titleY + 3f, titlePaint)
+            canvas.drawText("SUPER MIKU GIRLS", cx + 3f, titleY + 3f, titlePaint)
             titleStrokePaint.color = Color.argb(fadeAlpha, 12, 16, 36)
-            canvas.drawText("SUPER MIKU BROS.", cx, titleY, titleStrokePaint)
+            canvas.drawText("SUPER MIKU GIRLS", cx, titleY, titleStrokePaint)
             titlePaint.shader = LinearGradient(
                 0f, titleY - tSize, 0f, titleY,
                 Color.parseColor("#D6FFFC"),
@@ -228,7 +228,7 @@ class SplashActivity : AppCompatActivity() {
                 Shader.TileMode.CLAMP
             )
             titlePaint.alpha = fadeAlpha
-            canvas.drawText("SUPER MIKU BROS.", cx, titleY, titlePaint)
+            canvas.drawText("SUPER MIKU GIRLS", cx, titleY, titlePaint)
             titlePaint.shader = null
             titlePaint.alpha = 255
 

@@ -31,7 +31,7 @@ class CrashActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Super Miku Bros. (Pre-Alpha) — Crash Report"
+            text = "Super Miku Girls (Pre-Alpha) — Crash Report"
             setTextColor(Color.parseColor("#FF4D8D"))
             textSize = 18f
             typeface = Typeface.MONOSPACE
@@ -47,7 +47,7 @@ class CrashActivity : AppCompatActivity() {
             text = "Copy Crash Log"
             setOnClickListener {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("SuperMikuBrosCrash", trace))
+                cm.setPrimaryClip(ClipData.newPlainText("SuperMikuGirlsCrash", trace))
                 Toast.makeText(this@CrashActivity, "Crash log copied!", Toast.LENGTH_SHORT).show()
             }
         })

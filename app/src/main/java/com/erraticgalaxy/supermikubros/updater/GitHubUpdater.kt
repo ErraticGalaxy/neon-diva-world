@@ -172,7 +172,7 @@ object GitHubUpdater {
                 connectTimeout = 9000
                 readTimeout = 9000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "SuperMikuBros-Android/${currentVersion}")
+                setRequestProperty("User-Agent", "SuperMikuGirls-Android/${currentVersion}")
             }
 
             val code = conn.responseCode
@@ -217,7 +217,7 @@ object GitHubUpdater {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updatesDir.listFiles()?.forEach { it.delete() }
 
-        val safeFileName = (release.apkFileName ?: "super-miku-bros-${release.versionName}.apk")
+        val safeFileName = (release.apkFileName ?: "super-miku-girls-${release.versionName}.apk")
             .replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val outFile = File(updatesDir, safeFileName)
 
@@ -227,7 +227,7 @@ object GitHubUpdater {
                 instanceFollowRedirects = true
                 connectTimeout = 12000
                 readTimeout = 20000
-                setRequestProperty("User-Agent", "SuperMikuBros-Android/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", "SuperMikuGirls-Android/${BuildConfig.VERSION_NAME}")
             }
 
             val code = conn.responseCode

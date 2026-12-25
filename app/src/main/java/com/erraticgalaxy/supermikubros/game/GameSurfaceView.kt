@@ -1,0 +1,763 @@
+package com.erraticgalaxy.supermikubros.game
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.AttributeSet
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import com.erraticgalaxy.supermikubros.data.ControlStyle
+import com.erraticgalaxy.supermikubros.data.SettingsManager
+import com.erraticgalaxy.supermikubros.graphics.LevelTheme
+import com.erraticgalaxy.supermikubros.graphics.PixelArtSprites
+import com.erraticgalaxy.supermikubros.graphics.SpritePose
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+class GameSurfaceView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : SurfaceView(context, attrs), SurfaceHolder.Callback {
+
+    val settings = SettingsManager(context)
+    var engine: GameEngine = GameEngine(
+        character = settings.selectedCharacter,
+        startingLives = settings.difficulty.startingLives
+    )
+
+    var showControls: Boolean = true
+    var paused: Boolean = false
+    var onPauseRequested: (() -> Unit)? = null
+
+    private var renderThread: Thread? = null
+    @Volatile private var running = false
+
+    // Input tracking (multi-touch + keyboard/gamepad)
+    private val touchInput = InputState()
+    private val keyInput = InputState()
+    private val combinedInput = InputState()
+
+    // Virtual button hitboxes computed per screen size (phone & tablet responsive)
+    private val leftBtn = RectF()
+    private val rightBtn = RectF()
+    private val jumpBtn = RectF()
+    private val runBtn = RectF()
+    private val pauseBtn = RectF()
+    private var analogCenterX = 0f
+    private var analogCenterY = 0f
+    private var analogRadius = 90f
+    private var analogPointerId = -1
+    private var analogKnobX = 0f
+    private var analogKnobY = 0f
+
+    // Reusable Paints
+    private val bgPaint = Paint()
+    private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    private val hudShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#CC0A0D1A")
+        typeface = Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    private val scanlinePaint = Paint().apply {
+        color = Color.argb(38, 0, 0, 0)
+        strokeWidth = 2f
+    }
+    private val dstRect = RectF()
+
+    private var currentFps = 60
+    private var frameCounter = 0
+    private var fpsClockMs = 0L
+
+    init {
+        holder.addCallback(this)
+        isFocusable = true
+        isFocusableInTouchMode = true
+        engine.onHaptic = { triggerHaptic() }
+    }
+
+    fun attachEngine(newEngine: GameEngine, enableControls: Boolean) {
+        engine = newEngine
+        showControls = enableControls
+        engine.onHaptic = { triggerHaptic() }
+    }
+
+    private fun triggerHaptic() {
+        if (!settings.hapticsEnabled) return
+        try {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(18L)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        startLoop()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        recomputeControlRects(width.toFloat(), height.toFloat())
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        stopLoop()
+    }
+
+    fun startLoop() {
+        if (running) return
+        running = true
+        renderThread = Thread(::gameLoop, "SuperMikuGameLoop").apply {
+            start()
+        }
+    }
+
+    fun stopLoop() {
+        running = false
+        try {
+            renderThread?.join(500)
+        } catch (_: InterruptedException) {
+        }
+        renderThread = null
+    }
+
+    private fun recomputeControlRects(w: Float, h: Float) {
+        if (w <= 0f || h <= 0f) return
+        val scale = settings.buttonScale
+        val unit = min(w, h) * 0.145f * scale
+        val margin = min(w, h) * 0.045f
+        val bottomY = h - margin
+
+        // Left side: Classic D-Pad (Left / Right) OR Analog Joystick
+        val dpadW = unit * 1.12f
+        val dpadH = unit * 1.02f
+        leftBtn.set(margin, bottomY - dpadH, margin + dpadW, bottomY)
+        rightBtn.set(leftBtn.right + unit * 0.22f, bottomY - dpadH, leftBtn.right + unit * 0.22f + dpadW, bottomY)
+
+        analogRadius = unit * 1.05f
+        analogCenterX = margin + analogRadius * 1.15f
+        analogCenterY = bottomY - analogRadius * 0.95f
+        analogKnobX = analogCenterX
+        analogKnobY = analogCenterY
+
+        // Right side: A (Jump) and B (Run / Fire) staggered ergonomically like NES/SNES
+        val btnSize = unit * 1.15f
+        jumpBtn.set(w - margin - btnSize, bottomY - btnSize * 1.15f, w - margin, bottomY - btnSize * 0.15f)
+        runBtn.set(
+            jumpBtn.left - btnSize * 1.18f,
+            bottomY - btnSize * 0.92f,
+            jumpBtn.left - btnSize * 0.18f,
+            bottomY + btnSize * 0.08f - margin * 0.1f
+        )
+
+        // Top-right Pause button
+        val pSize = min(w, h) * 0.095f
+        pauseBtn.set(w - margin - pSize, margin * 0.65f, w - margin, margin * 0.65f + pSize)
+    }
+
+    private fun gameLoop() {
+        var lastNs = System.nanoTime()
+        fpsClockMs = System.currentTimeMillis()
+        val fixedDt = 1f / 60f
+        var accumulator = 0f
+
+        while (running) {
+            val nowNs = System.nanoTime()
+            val frameSec = ((nowNs - lastNs) / 1_000_000_000.0).toFloat().coerceAtMost(0.08f)
+            lastNs = nowNs
+
+            if (!paused) {
+                accumulator += frameSec
+                val vpTiles = computeViewportTilesWidth(width.toFloat(), height.toFloat())
+                mergeInputs()
+                var subSteps = 0
+                while (accumulator >= fixedDt && subSteps < 4) {
+                    engine.step(fixedDt, combinedInput, vpTiles)
+                    accumulator -= fixedDt
+                    subSteps++
+                }
+            }
+
+            val canvas = try {
+                holder.lockCanvas()
+            } catch (_: Throwable) {
+                null
+            }
+
+            if (canvas != null) {
+                try {
+                    renderFrame(canvas)
+                } finally {
+                    try {
+                        holder.unlockCanvasAndPost(canvas)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
+            frameCounter++
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - fpsClockMs >= 1000L) {
+                currentFps = frameCounter
+                frameCounter = 0
+                fpsClockMs = nowMs
+            }
+
+            // Cap politely near 60 FPS
+            val elapsedMs = (System.nanoTime() - nowNs) / 1_000_000L
+            val sleepMs = 15L - elapsedMs
+            if (sleepMs > 1L) {
+                try {
+                    Thread.sleep(sleepMs)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }
+    }
+
+    private fun computeViewportTilesWidth(w: Float, h: Float): Float {
+        if (w <= 0f || h <= 0f) return 22f
+        val tilePx = h / LevelLibrary.LEVEL_HEIGHT.toFloat()
+        return (w / tilePx).coerceAtLeast(14f)
+    }
+
+    private fun mergeInputs() {
+        combinedInput.left = touchInput.left || keyInput.left
+        combinedInput.right = touchInput.right || keyInput.right
+        combinedInput.jump = touchInput.jump || keyInput.jump
+        combinedInput.runOrFire = touchInput.runOrFire || keyInput.runOrFire
+        combinedInput.analogX = if (abs(touchInput.analogX) > 0.1f) touchInput.analogX else keyInput.analogX
+    }
+
+    private fun renderFrame(canvas: Canvas) {
+        val w = canvas.width.toFloat()
+        val h = canvas.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        if (leftBtn.isEmpty) recomputeControlRects(w, h)
+
+        val tilePx = h / LevelLibrary.LEVEL_HEIGHT.toFloat()
+        val camPx = engine.cameraX * tilePx
+        val theme = engine.level.theme
+        val animFrame = (engine.animClock * 7f).toInt()
+
+        // 1. Parallax 16-bit Background
+        drawParallaxBackground(canvas, w, h, tilePx, theme)
+
+        // 2. Tilemap
+        val startCol = max(0, kotlin.math.floor(engine.cameraX).toInt() - 1)
+        val endCol = min(engine.level.width - 1, kotlin.math.ceil(engine.cameraX + w / tilePx).toInt() + 1)
+
+        for (ty in 0 until engine.level.height) {
+            for (tx in startCol..endCol) {
+                val tile = engine.level.getTile(tx, ty)
+                if (tile == TileType.EMPTY) continue
+
+                val screenX = tx * tilePx - camPx
+                var screenY = ty * tilePx
+
+                // Bump bounce offset
+                val bump = engine.bumpedBlocks.firstOrNull { it.tx == tx && it.ty == ty }
+                if (bump != null) {
+                    screenY -= sin((bump.timer / 0.16f) * Math.PI).toFloat() * tilePx * 0.28f
+                }
+
+                dstRect.set(screenX, screenY, screenX + tilePx + 0.5f, screenY + tilePx + 0.5f)
+
+                when (tile) {
+                    TileType.GROUND -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("GROUND", theme), dstRect)
+                    TileType.BRICK -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRICK", theme), dstRect)
+                    TileType.Q_COIN, TileType.Q_POWER, TileType.Q_STAR, TileType.Q_ONE_UP ->
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("QBLOCK", theme, animFrame), dstRect)
+                    TileType.USED -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("USED", theme), dstRect)
+                    TileType.HARD -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("HARD", theme), dstRect)
+                    TileType.PIPE_TL -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_TL", theme), dstRect)
+                    TileType.PIPE_TR -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_TR", theme), dstRect)
+                    TileType.PIPE_BL -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_BL", theme), dstRect)
+                    TileType.PIPE_BR -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_BR", theme), dstRect)
+                    TileType.BRIDGE -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRIDGE", theme), dstRect)
+                    TileType.LAVA -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("LAVA", theme, animFrame), dstRect)
+                    TileType.COIN -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("COIN", theme, animFrame), dstRect)
+                    TileType.AXE_SWITCH -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("AXE", theme, animFrame), dstRect)
+                    TileType.FLAGPOLE -> {
+                        shapePaint.color = Color.parseColor("#E2E8F0")
+                        canvas.drawRect(screenX + tilePx * 0.44f, screenY, screenX + tilePx * 0.56f, screenY + tilePx, shapePaint)
+                    }
+                    TileType.FLAG_TOP -> {
+                        shapePaint.color = Color.parseColor("#E2E8F0")
+                        canvas.drawRect(screenX + tilePx * 0.44f, screenY + tilePx * 0.45f, screenX + tilePx * 0.56f, screenY + tilePx, shapePaint)
+                        shapePaint.color = Color.parseColor("#39C5BB")
+                        canvas.drawCircle(screenX + tilePx * 0.5f, screenY + tilePx * 0.4f, tilePx * 0.28f, shapePaint)
+                        // Draw musical flag sliding down the pole!
+                        val flagTopPx = engine.flagSlideY * tilePx
+                        shapePaint.color = Color.parseColor("#FF4D8D")
+                        canvas.drawRect(screenX - tilePx * 1.15f, flagTopPx, screenX + tilePx * 0.44f, flagTopPx + tilePx * 0.8f, shapePaint)
+                        shapePaint.color = Color.WHITE
+                        canvas.drawRect(screenX - tilePx * 0.75f, flagTopPx + tilePx * 0.2f, screenX - tilePx * 0.25f, flagTopPx + tilePx * 0.6f, shapePaint)
+                    }
+                    TileType.EMPTY -> Unit
+                }
+            }
+        }
+
+        // Draw Concert Goal Castle right past the flagpole on non-boss levels
+        if (!engine.level.isCastleBoss) {
+            drawGoalCastle(canvas, (engine.level.goalTileX + 3) * tilePx - camPx, 13f * tilePx, tilePx)
+        }
+
+        // 3. Moving Platforms
+        for (mp in engine.movingPlatforms) {
+            val px = mp.x * tilePx - camPx
+            val py = mp.y * tilePx
+            for (i in 0 until mp.def.widthTiles) {
+                dstRect.set(px + i * tilePx, py, px + (i + 1) * tilePx, py + tilePx)
+                PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRIDGE", theme), dstRect)
+            }
+        }
+
+        // 4. Power-Ups
+        for (pu in engine.powerUps) {
+            val key = when (pu.kind) {
+                PowerUpKind.SUPER_MIC -> "MIC_SUPER"
+                PowerUpKind.DIVA_FLOWER -> "DIVA_FLOWER"
+                PowerUpKind.STAR -> "STAR"
+                PowerUpKind.ONE_UP -> "ONE_UP"
+            }
+            dstRect.set(
+                pu.x * tilePx - camPx,
+                pu.y * tilePx,
+                (pu.x + 0.88f) * tilePx - camPx,
+                (pu.y + 0.88f) * tilePx
+            )
+            PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame), dstRect)
+        }
+
+        // 5. Enemies
+        for (e in engine.enemies) {
+            val sx = e.x * tilePx - camPx
+            if (sx + e.width * tilePx < -tilePx || sx > w + tilePx) continue
+            val sy = e.y * tilePx
+            val key = when (e.kind) {
+                EnemyKind.GLITCH_BOT -> if (e.squished) "ENEMY_GLITCH_FLAT" else "ENEMY_GLITCH"
+                EnemyKind.BEAT_SHELL -> if (e.inShell) "ENEMY_SHELL_TUCK" else "ENEMY_SHELL"
+                EnemyKind.SPEAKER_PLANT -> "ENEMY_SPEAKER"
+                EnemyKind.DIVA_BOSS -> "BOSS"
+            }
+            dstRect.set(sx, sy, sx + e.width * tilePx, sy + e.height * tilePx)
+            PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame / 2), dstRect)
+
+            // Boss HP bar above Glitch-Diva Mech
+            if (e.kind == EnemyKind.DIVA_BOSS && e.alive) {
+                val barW = e.width * tilePx
+                val barH = tilePx * 0.18f
+                shapePaint.color = Color.parseColor("#AA000000")
+                canvas.drawRect(sx, sy - barH * 1.8f, sx + barW, sy - barH * 0.8f, shapePaint)
+                shapePaint.color = Color.parseColor("#FF2E63")
+                canvas.drawRect(sx, sy - barH * 1.8f, sx + barW * (e.hp / 5f), sy - barH * 0.8f, shapePaint)
+            }
+        }
+
+        // 6. Player Character Sprite!
+        val p = engine.player
+        val blinkHide = p.invulnTimer > 0f && ((engine.animClock * 18f).toInt() % 2 == 0)
+        if (!blinkHide) {
+            val pose = when {
+                !p.onGround -> SpritePose.JUMP
+                abs(p.vx) > 0.35f -> if ((p.walkAnimTimer.toInt() % 2) == 0) SpritePose.WALK1 else SpritePose.WALK2
+                else -> SpritePose.IDLE
+            }
+            val fireLook = p.power == PowerState.DIVA_FIRE || (p.starTimer > 0f && (animFrame % 2 == 0))
+            val sprite = PixelArtSprites.getCharacterSprite(engine.character, pose, p.facingRight, fireLook)
+
+            // Slight visual overshoot above hitbox so twin-tails/bows look lush
+            val drawW = p.width * tilePx * 1.24f
+            val drawH = p.height * tilePx * 1.12f
+            val cx = (p.x + p.width * 0.5f) * tilePx - camPx
+            val bottom = (p.y + p.height) * tilePx
+            dstRect.set(cx - drawW * 0.5f, bottom - drawH, cx + drawW * 0.5f, bottom)
+
+            if (p.starTimer > 0f) {
+                shapePaint.color = Color.argb(95, 99, 255, 244)
+                canvas.drawCircle(cx, bottom - drawH * 0.5f, drawH * 0.58f, shapePaint)
+            }
+            PixelArtSprites.drawScaled(canvas, sprite, dstRect)
+        }
+
+        // 7. Projectiles (Leeks, Baguettes, Carrot Lasers, Star Beams, Boss Bolts)
+        for (pr in engine.projectiles) {
+            val px = pr.x * tilePx - camPx
+            val py = pr.y * tilePx
+            val r = tilePx * (if (pr.fromPlayer) 0.22f else 0.26f)
+            shapePaint.color = Color.WHITE
+            canvas.drawCircle(px + r, py + r, r * 1.15f, shapePaint)
+            shapePaint.color = pr.color
+            canvas.drawCircle(px + r, py + r, r * 0.85f, shapePaint)
+        }
+
+        // 8. Particles & Floating Score Popups
+        for (pt in engine.particles) {
+            val px = pt.x * tilePx - camPx
+            val py = pt.y * tilePx
+            val sz = pt.size * tilePx
+            shapePaint.color = pt.color
+            shapePaint.alpha = ((pt.life / pt.maxLife) * 255).toInt().coerceIn(0, 255)
+            canvas.drawRect(px - sz * 0.5f, py - sz * 0.5f, px + sz * 0.5f, py + sz * 0.5f, shapePaint)
+        }
+        shapePaint.alpha = 255
+
+        hudPaint.textSize = tilePx * 0.52f
+        hudShadowPaint.textSize = hudPaint.textSize
+        for (ft in engine.floatingTexts) {
+            val fx = ft.x * tilePx - camPx
+            val fy = ft.y * tilePx
+            canvas.drawText(ft.text, fx + 2f, fy + 2f, hudShadowPaint)
+            hudPaint.color = ft.color
+            canvas.drawText(ft.text, fx, fy, hudPaint)
+        }
+        hudPaint.color = Color.WHITE
+
+        // 9. Optional CRT Retro Scanlines
+        if (settings.crtScanlines) {
+            var y = 0f
+            while (y < h) {
+                canvas.drawLine(0f, y, w, y, scanlinePaint)
+                y += 6f
+            }
+        }
+
+        // 10. HUD & Responsive Multi-Touch Controls (hidden on Title attract background)
+        if (showControls) {
+            drawHud(canvas, w, h, tilePx)
+            drawTouchControls(canvas)
+        }
+    }
+
+    private fun drawParallaxBackground(canvas: Canvas, w: Float, h: Float, tilePx: Float, theme: LevelTheme) {
+        val (topColor, botColor) = when (theme) {
+            LevelTheme.MELODY_MEADOW -> Color.parseColor("#1D3E8A") to Color.parseColor("#6CE5F5")
+            LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#080B1A") to Color.parseColor("#1A1F4A")
+            LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#3B267D") to Color.parseColor("#FFA5C8")
+            LevelTheme.DIVA_CASTLE -> Color.parseColor("#120918") to Color.parseColor("#3B1028")
+        }
+        bgPaint.shader = LinearGradient(0f, 0f, 0f, h, topColor, botColor, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+        bgPaint.shader = null
+
+        val parallaxSlow = (engine.cameraX * tilePx * 0.22f)
+        val parallaxMid = (engine.cameraX * tilePx * 0.45f)
+
+        when (theme) {
+            LevelTheme.MELODY_MEADOW, LevelTheme.SKY_SYNTHWAY -> {
+                // Distant synth mountains / equalizer hills
+                shapePaint.color = if (theme == LevelTheme.MELODY_MEADOW) Color.parseColor("#258D86") else Color.parseColor("#6848A8")
+                val spacing = tilePx * 8f
+                val startIdx = (parallaxSlow / spacing).toInt() - 1
+                for (i in startIdx..(startIdx + (w / spacing).toInt() + 3)) {
+                    val hx = i * spacing - parallaxSlow
+                    val hillH = tilePx * (3.2f + (abs(i * 37) % 3) * 1.1f)
+                    canvas.drawRect(hx, h - hillH - tilePx * 1.5f, hx + tilePx * 5.2f, h, shapePaint)
+                }
+                // Fluffy pixel clouds
+                shapePaint.color = Color.argb(210, 255, 255, 255)
+                val cSpacing = tilePx * 7f
+                val cStart = (parallaxMid / cSpacing).toInt() - 1
+                for (i in cStart..(cStart + (w / cSpacing).toInt() + 3)) {
+                    val cx = i * cSpacing - parallaxMid
+                    val cy = tilePx * (1.8f + (abs(i * 19) % 3) * 1.2f)
+                    canvas.drawRect(cx, cy, cx + tilePx * 2.8f, cy + tilePx * 0.85f, shapePaint)
+                    canvas.drawRect(cx + tilePx * 0.5f, cy - tilePx * 0.45f, cx + tilePx * 2.2f, cy + tilePx * 0.1f, shapePaint)
+                }
+            }
+            LevelTheme.NEON_UNDERGROUND -> {
+                // Animated synth equalizer columns in cavern background
+                val spacing = tilePx * 2.5f
+                val startIdx = (parallaxSlow / spacing).toInt() - 1
+                for (i in startIdx..(startIdx + (w / spacing).toInt() + 3)) {
+                    val bx = i * spacing - parallaxSlow
+                    val barH = tilePx * (2f + (sin(engine.animClock * 3f + i) + 1f) * 2.2f)
+                    shapePaint.color = if (i % 2 == 0) Color.argb(55, 57, 197, 187) else Color.argb(55, 255, 77, 141)
+                    canvas.drawRect(bx, h - barH, bx + tilePx * 1.4f, h, shapePaint)
+                }
+            }
+            LevelTheme.DIVA_CASTLE -> {
+                // Fortress glowing pillars
+                val spacing = tilePx * 7f
+                val startIdx = (parallaxSlow / spacing).toInt() - 1
+                for (i in startIdx..(startIdx + (w / spacing).toInt() + 3)) {
+                    val px = i * spacing - parallaxSlow
+                    shapePaint.color = Color.parseColor("#281430")
+                    canvas.drawRect(px, tilePx * 2f, px + tilePx * 2.0f, h, shapePaint)
+                    shapePaint.color = Color.parseColor("#FF4D8D")
+                    canvas.drawRect(px + tilePx * 0.7f, tilePx * 4.5f, px + tilePx * 1.3f, tilePx * 6.5f, shapePaint)
+                }
+            }
+        }
+    }
+
+    private fun drawGoalCastle(canvas: Canvas, x: Float, groundY: Float, tilePx: Float) {
+        val cw = tilePx * 4.6f
+        val ch = tilePx * 4.8f
+        shapePaint.color = Color.parseColor("#2A324D")
+        canvas.drawRect(x, groundY - ch, x + cw, groundY, shapePaint)
+        // Battlements
+        shapePaint.color = Color.parseColor("#39C5BB")
+        for (i in 0..4 step 2) {
+            canvas.drawRect(x + i * tilePx * 0.92f, groundY - ch - tilePx * 0.55f, x + (i + 0.9f) * tilePx * 0.92f, groundY - ch, shapePaint)
+        }
+        // Concert stage archway
+        shapePaint.color = Color.parseColor("#0D1021")
+        canvas.drawRect(x + cw * 0.34f, groundY - tilePx * 2.1f, x + cw * 0.66f, groundY, shapePaint)
+        // Neon Miku star sign
+        shapePaint.color = Color.parseColor("#FF4D8D")
+        canvas.drawRect(x + cw * 0.25f, groundY - ch + tilePx * 0.6f, x + cw * 0.75f, groundY - ch + tilePx * 1.25f, shapePaint)
+    }
+
+    private fun drawHud(canvas: Canvas, w: Float, h: Float, tilePx: Float) {
+        val barH = tilePx * 1.45f
+        shapePaint.color = Color.argb(150, 10, 14, 30)
+        canvas.drawRect(0f, 0f, w, barH, shapePaint)
+        shapePaint.color = engine.character.hairColor
+        canvas.drawRect(0f, barH - 3f, w, barH, shapePaint)
+
+        val textSize = (min(w, h) * 0.036f).coerceIn(22f, 44f)
+        hudPaint.textSize = textSize
+        hudShadowPaint.textSize = textSize
+        val y1 = barH * 0.44f
+        val y2 = barH * 0.85f
+
+        fun drawHudText(text: String, x: Float, y: Float, color: Int = Color.WHITE) {
+            canvas.drawText(text, x + 2f, y + 2f, hudShadowPaint)
+            hudPaint.color = color
+            canvas.drawText(text, x, y, hudPaint)
+        }
+
+        val pad = w * 0.025f
+        drawHudText(engine.character.shortName, pad, y1, engine.character.hairColor)
+        drawHudText(String.format("%06d", engine.score), pad, y2)
+
+        val c2 = w * 0.24f
+        drawHudText("NOTES", c2, y1, Color.parseColor("#FFE652"))
+        drawHudText("♪ x${String.format("%02d", engine.coins)}", c2, y2, Color.parseColor("#FFE652"))
+
+        val c3 = w * 0.44f
+        drawHudText("WORLD", c3, y1, Color.parseColor("#A5F3FC"))
+        drawHudText(engine.level.worldCode, c3, y2)
+
+        val c4 = w * 0.61f
+        drawHudText("TIME", c4, y1, Color.parseColor("#FCA5A5"))
+        drawHudText(String.format("%03d", engine.timeRemaining.toInt()), c4, y2)
+
+        val c5 = w * 0.76f
+        val powerLabel = when {
+            engine.player.starTimer > 0f -> "STAR!"
+            engine.player.power == PowerState.DIVA_FIRE -> engine.character.projectileName.uppercase()
+            engine.player.power == PowerState.SUPER -> "SUPER"
+            else -> "NORMAL"
+        }
+        drawHudText("♥ x${engine.lives}", c5, y1, Color.parseColor("#FF4D8D"))
+        drawHudText(powerLabel, c5, y2, Color.parseColor("#4ADE80"))
+
+        if (settings.showFps) {
+            hudPaint.textSize = textSize * 0.72f
+            hudPaint.color = Color.parseColor("#94A3B8")
+            canvas.drawText("${currentFps} FPS", pad, barH + textSize * 0.9f, hudPaint)
+        }
+        hudPaint.color = Color.WHITE
+    }
+
+    private fun drawTouchControls(canvas: Canvas) {
+        val alphaInt = (settings.buttonOpacity * 255).toInt().coerceIn(60, 245)
+
+        fun drawButton(rect: RectF, label: String, pressed: Boolean, accent: Int) {
+            shapePaint.style = Paint.Style.FILL
+            shapePaint.color = if (pressed) accent else Color.parseColor("#182038")
+            shapePaint.alpha = if (pressed) min(255, alphaInt + 45) else alphaInt
+            val rad = min(rect.width(), rect.height()) * 0.28f
+            canvas.drawRoundRect(rect, rad, rad, shapePaint)
+
+            shapePaint.style = Paint.Style.STROKE
+            shapePaint.strokeWidth = 4f
+            shapePaint.color = accent
+            shapePaint.alpha = min(255, alphaInt + 40)
+            canvas.drawRoundRect(rect, rad, rad, shapePaint)
+            shapePaint.style = Paint.Style.FILL
+            shapePaint.alpha = 255
+
+            hudPaint.color = Color.WHITE
+            hudPaint.textSize = rect.height() * 0.36f
+            hudPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(label, rect.centerX(), rect.centerY() + hudPaint.textSize * 0.35f, hudPaint)
+            hudPaint.textAlign = Paint.Align.LEFT
+        }
+
+        if (settings.controlStyle == ControlStyle.DPAD) {
+            drawButton(leftBtn, "◀", combinedInput.left, engine.character.hairColor)
+            drawButton(rightBtn, "▶", combinedInput.right, engine.character.hairColor)
+        } else {
+            // Analog Joystick base + knob
+            shapePaint.color = Color.parseColor("#182038")
+            shapePaint.alpha = alphaInt
+            canvas.drawCircle(analogCenterX, analogCenterY, analogRadius, shapePaint)
+            shapePaint.style = Paint.Style.STROKE
+            shapePaint.strokeWidth = 4f
+            shapePaint.color = engine.character.hairColor
+            canvas.drawCircle(analogCenterX, analogCenterY, analogRadius, shapePaint)
+            shapePaint.style = Paint.Style.FILL
+            shapePaint.color = engine.character.hairColor
+            shapePaint.alpha = min(255, alphaInt + 40)
+            canvas.drawCircle(analogKnobX, analogKnobY, analogRadius * 0.42f, shapePaint)
+            shapePaint.alpha = 255
+        }
+
+        val runLabel = if (engine.player.power == PowerState.DIVA_FIRE) "FIRE" else "RUN"
+        drawButton(runBtn, runLabel, combinedInput.runOrFire, Color.parseColor("#FF4D8D"))
+        drawButton(jumpBtn, "JUMP", combinedInput.jump, Color.parseColor("#39C5BB"))
+        drawButton(pauseBtn, "II", false, Color.parseColor("#FFD54F"))
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!showControls) return false
+
+        val action = event.actionMasked
+        val idx = event.actionIndex
+        val pid = event.getPointerId(idx)
+
+        // Check Pause button tap
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            val px = event.getX(idx)
+            val py = event.getY(idx)
+            if (pauseBtn.contains(px, py)) {
+                onPauseRequested?.invoke()
+                return true
+            }
+        }
+
+        // Re-evaluate all active pointers for rock-solid multi-touch
+        var left = false
+        var right = false
+        var jump = false
+        var run = false
+        var analogActive = false
+
+        val skipIndex = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
+            idx
+        } else {
+            -1
+        }
+
+        for (i in 0 until event.pointerCount) {
+            if (i == skipIndex) continue
+            val x = event.getX(i)
+            val y = event.getY(i)
+            val pId = event.getPointerId(i)
+
+            // Slightly generous hit padding for ergonomic thumb play on phones & tablets
+            val pad = 18f
+            if (settings.controlStyle == ControlStyle.DPAD) {
+                if (x >= leftBtn.left - pad && x <= leftBtn.right + pad && y >= leftBtn.top - pad && y <= leftBtn.bottom + pad) {
+                    left = true
+                }
+                if (x >= rightBtn.left - pad && x <= rightBtn.right + pad && y >= rightBtn.top - pad && y <= rightBtn.bottom + pad) {
+                    right = true
+                }
+            } else {
+                val dist = hypot((x - analogCenterX).toDouble(), (y - analogCenterY).toDouble()).toFloat()
+                if (pId == analogPointerId || (analogPointerId == -1 && dist <= analogRadius * 1.45f)) {
+                    analogPointerId = pId
+                    analogActive = true
+                    val dx = x - analogCenterX
+                    val dy = y - analogCenterY
+                    val clamped = min(dist, analogRadius)
+                    val angle = kotlin.math.atan2(dy.toDouble(), dx.toDouble())
+                    analogKnobX = analogCenterX + (cos(angle) * clamped).toFloat()
+                    analogKnobY = analogCenterY + (sin(angle) * clamped).toFloat()
+                    touchInput.analogX = (dx / analogRadius).coerceIn(-1f, 1f)
+                }
+            }
+
+            if (x >= jumpBtn.left - pad && x <= jumpBtn.right + pad && y >= jumpBtn.top - pad && y <= jumpBtn.bottom + pad) {
+                jump = true
+            }
+            if (x >= runBtn.left - pad && x <= runBtn.right + pad && y >= runBtn.top - pad && y <= runBtn.bottom + pad) {
+                run = true
+            }
+        }
+
+        if (!analogActive || (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) || pid == analogPointerId && skipIndex == idx) {
+            if (!analogActive) {
+                analogPointerId = -1
+                analogKnobX = analogCenterX
+                analogKnobY = analogCenterY
+                touchInput.analogX = 0f
+            }
+        }
+
+        touchInput.left = left
+        touchInput.right = right
+        touchInput.jump = jump
+        touchInput.runOrFire = run
+        return true
+    }
+
+    // Hardware Keyboard & Bluetooth/USB Gamepad Support
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        return handleKey(keyCode, pressed = true) || super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        return handleKey(keyCode, pressed = false) || super.onKeyUp(keyCode, event)
+    }
+
+    private fun handleKey(keyCode: Int, pressed: Boolean): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> { keyInput.left = pressed; true }
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> { keyInput.right = pressed; true }
+            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_Z -> { keyInput.jump = pressed; true }
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT, KeyEvent.KEYCODE_X,
+            KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X -> { keyInput.runOrFire = pressed; true }
+            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_P -> {
+                if (pressed && showControls) onPauseRequested?.invoke()
+                true
+            }
+            else -> false
+        }
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            event.action == MotionEvent.ACTION_MOVE
+        ) {
+            val axisX = event.getAxisValue(MotionEvent.AXIS_X)
+            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val combined = if (abs(hatX) > abs(axisX)) hatX else axisX
+            keyInput.analogX = if (abs(combined) > 0.18f) combined else 0f
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+}

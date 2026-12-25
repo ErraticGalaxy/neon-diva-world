@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SuperMikuBros" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/miku_teal</item>
+        <item name="colorPrimaryVariant">@color/miku_teal_dark</item>
+        <item name="colorSecondary">@color/miku_pink</item>
+        <item name="android:windowBackground">@color/retro_bg</item>
+        <item name="android:statusBarColor">@color/retro_bg</item>
+        <item name="android:navigationBarColor">@color/retro_bg</item>
+    </style>
+
+    <style name="Theme.SuperMikuBros.Fullscreen" parent="Theme.SuperMikuBros">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>

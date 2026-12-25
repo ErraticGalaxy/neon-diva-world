@@ -1,0 +1,159 @@
+package com.erraticgalaxy.supermikubros.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.erraticgalaxy.supermikubros.BuildConfig
+import com.erraticgalaxy.supermikubros.model.PlayableCharacter
+
+enum class ControlStyle(val id: String, val label: String) {
+    DPAD("dpad", "Classic D-Pad"),
+    ANALOG("analog", "Touch Joystick");
+
+    companion object {
+        fun fromId(id: String?): ControlStyle =
+            entries.firstOrNull { it.id == id } ?: DPAD
+    }
+}
+
+enum class DifficultyMode(val id: String, val label: String, val startingLives: Int) {
+    CLASSIC("classic", "Classic (3 Lives)", 3),
+    CASUAL("casual", "Casual (7 Lives)", 7);
+
+    companion object {
+        fun fromId(id: String?): DifficultyMode =
+            entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
+}
+
+class SettingsManager(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var selectedCharacter: PlayableCharacter
+        get() = PlayableCharacter.fromId(prefs.getString(KEY_CHARACTER, PlayableCharacter.MIKU.id))
+        set(value) = prefs.edit().putString(KEY_CHARACTER, value.id).apply()
+
+    var musicVolume: Float
+        get() = prefs.getFloat(KEY_MUSIC_VOL, 0.75f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat(KEY_MUSIC_VOL, value.coerceIn(0f, 1f)).apply()
+
+    var sfxVolume: Float
+        get() = prefs.getFloat(KEY_SFX_VOL, 0.85f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat(KEY_SFX_VOL, value.coerceIn(0f, 1f)).apply()
+
+    var muted: Boolean
+        get() = prefs.getBoolean(KEY_MUTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_MUTED, value).apply()
+
+    var controlStyle: ControlStyle
+        get() = ControlStyle.fromId(prefs.getString(KEY_CONTROL_STYLE, ControlStyle.DPAD.id))
+        set(value) = prefs.edit().putString(KEY_CONTROL_STYLE, value.id).apply()
+
+    /** Multiplier 0.75f..1.35f so both phones and large tablets feel comfortable */
+    var buttonScale: Float
+        get() = prefs.getFloat(KEY_BUTTON_SCALE, 1.0f).coerceIn(0.75f, 1.35f)
+        set(value) = prefs.edit().putFloat(KEY_BUTTON_SCALE, value.coerceIn(0.75f, 1.35f)).apply()
+
+    /** Touch button opacity 0.30f..0.95f */
+    var buttonOpacity: Float
+        get() = prefs.getFloat(KEY_BUTTON_OPACITY, 0.72f).coerceIn(0.30f, 0.95f)
+        set(value) = prefs.edit().putFloat(KEY_BUTTON_OPACITY, value.coerceIn(0.30f, 0.95f)).apply()
+
+    var hapticsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HAPTICS, true)
+        set(value) = prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
+
+    var crtScanlines: Boolean
+        get() = prefs.getBoolean(KEY_CRT_SCANLINES, true)
+        set(value) = prefs.edit().putBoolean(KEY_CRT_SCANLINES, value).apply()
+
+    var showFps: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_FPS, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_FPS, value).apply()
+
+    var difficulty: DifficultyMode
+        get() = DifficultyMode.fromId(prefs.getString(KEY_DIFFICULTY, DifficultyMode.CLASSIC.id))
+        set(value) = prefs.edit().putString(KEY_DIFFICULTY, value.id).apply()
+
+    var autoCheckUpdates: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
+
+    var includePrereleases: Boolean
+        get() = prefs.getBoolean(KEY_INCLUDE_PRERELEASES, true)
+        set(value) = prefs.edit().putBoolean(KEY_INCLUDE_PRERELEASES, value).apply()
+
+    var githubOwner: String
+        get() = prefs.getString(KEY_GH_OWNER, BuildConfig.DEFAULT_GITHUB_OWNER)
+            ?.trim()?.ifEmpty { BuildConfig.DEFAULT_GITHUB_OWNER }
+            ?: BuildConfig.DEFAULT_GITHUB_OWNER
+        set(value) = prefs.edit().putString(KEY_GH_OWNER, value.trim()).apply()
+
+    var githubRepo: String
+        get() = prefs.getString(KEY_GH_REPO, BuildConfig.DEFAULT_GITHUB_REPO)
+            ?.trim()?.ifEmpty { BuildConfig.DEFAULT_GITHUB_REPO }
+            ?: BuildConfig.DEFAULT_GITHUB_REPO
+        set(value) = prefs.edit().putString(KEY_GH_REPO, value.trim()).apply()
+
+    var githubToken: String
+        get() = prefs.getString(KEY_GH_TOKEN, "")?.trim() ?: ""
+        set(value) = prefs.edit().putString(KEY_GH_TOKEN, value.trim()).apply()
+
+    var highScore: Int
+        get() = prefs.getInt(KEY_HIGH_SCORE, 0)
+        set(value) {
+            if (value > highScore) {
+                prefs.edit().putInt(KEY_HIGH_SCORE, value).apply()
+            }
+        }
+
+    fun isLevelCleared(levelIndex: Int): Boolean =
+        prefs.getBoolean("${KEY_LEVEL_CLEARED}_$levelIndex", false)
+
+    fun markLevelCleared(levelIndex: Int) {
+        prefs.edit().putBoolean("${KEY_LEVEL_CLEARED}_$levelIndex", true).apply()
+    }
+
+    fun getBestScoreForLevel(levelIndex: Int): Int =
+        prefs.getInt("${KEY_LEVEL_SCORE}_$levelIndex", 0)
+
+    fun recordLevelScore(levelIndex: Int, score: Int) {
+        if (score > getBestScoreForLevel(levelIndex)) {
+            prefs.edit().putInt("${KEY_LEVEL_SCORE}_$levelIndex", score).apply()
+        }
+        highScore = score
+    }
+
+    fun resetProgress() {
+        val editor = prefs.edit()
+        editor.putInt(KEY_HIGH_SCORE, 0)
+        for (i in 0..7) {
+            editor.remove("${KEY_LEVEL_CLEARED}_$i")
+            editor.remove("${KEY_LEVEL_SCORE}_$i")
+        }
+        editor.apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "super_miku_bros_prefs"
+        private const val KEY_CHARACTER = "selected_character"
+        private const val KEY_MUSIC_VOL = "music_volume"
+        private const val KEY_SFX_VOL = "sfx_volume"
+        private const val KEY_MUTED = "muted"
+        private const val KEY_CONTROL_STYLE = "control_style"
+        private const val KEY_BUTTON_SCALE = "button_scale"
+        private const val KEY_BUTTON_OPACITY = "button_opacity"
+        private const val KEY_HAPTICS = "haptics_enabled"
+        private const val KEY_CRT_SCANLINES = "crt_scanlines"
+        private const val KEY_SHOW_FPS = "show_fps"
+        private const val KEY_DIFFICULTY = "difficulty"
+        private const val KEY_AUTO_UPDATE = "auto_check_updates"
+        private const val KEY_INCLUDE_PRERELEASES = "include_prereleases"
+        private const val KEY_GH_OWNER = "github_owner"
+        private const val KEY_GH_REPO = "github_repo"
+        private const val KEY_GH_TOKEN = "github_token"
+        private const val KEY_HIGH_SCORE = "high_score"
+        private const val KEY_LEVEL_CLEARED = "level_cleared"
+        private const val KEY_LEVEL_SCORE = "level_score"
+    }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="miku_teal">#39C5BB</color>
+    <color name="miku_teal_dark">#1B7D78</color>
+    <color name="miku_pink">#FF4D8D</color>
+    <color name="retro_bg">#0D1021</color>
+    <color name="retro_panel">#161B33</color>
+    <color name="retro_border">#39C5BB</color>
+    <color name="retro_gold">#FFD54F</color>
+    <color name="retro_white">#F4F7FF</color>
+</resources>

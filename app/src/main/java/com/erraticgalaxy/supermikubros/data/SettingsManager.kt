@@ -15,6 +15,16 @@ enum class ControlStyle(val id: String, val label: String) {
     }
 }
 
+enum class ControlLayoutMode(val id: String, val label: String) {
+    RAISED_STAGE("raised", "Raised Stage (Clear View)"),
+    OVERLAY("overlay", "Fullscreen Overlay");
+
+    companion object {
+        fun fromId(id: String?): ControlLayoutMode =
+            entries.firstOrNull { it.id == id } ?: RAISED_STAGE
+    }
+}
+
 enum class DifficultyMode(val id: String, val label: String, val startingLives: Int) {
     CLASSIC("classic", "Classic (3 Lives)", 3),
     CASUAL("casual", "Casual (7 Lives)", 7);
@@ -49,15 +59,19 @@ class SettingsManager(context: Context) {
         get() = ControlStyle.fromId(prefs.getString(KEY_CONTROL_STYLE, ControlStyle.DPAD.id))
         set(value) = prefs.edit().putString(KEY_CONTROL_STYLE, value.id).apply()
 
+    var controlLayout: ControlLayoutMode
+        get() = ControlLayoutMode.fromId(prefs.getString(KEY_CONTROL_LAYOUT, ControlLayoutMode.RAISED_STAGE.id))
+        set(value) = prefs.edit().putString(KEY_CONTROL_LAYOUT, value.id).apply()
+
     /** Multiplier 0.75f..1.50f so both phones and large tablets feel comfortable */
     var buttonScale: Float
         get() = prefs.getFloat(KEY_BUTTON_SCALE, 1.0f).coerceIn(0.75f, 1.50f)
         set(value) = prefs.edit().putFloat(KEY_BUTTON_SCALE, value.coerceIn(0.75f, 1.50f)).apply()
 
-    /** Touch button opacity 0.30f..0.95f */
+    /** Touch button opacity 0.22f..0.90f (default translucent glass look so visibility stays crystal clear) */
     var buttonOpacity: Float
-        get() = prefs.getFloat(KEY_BUTTON_OPACITY, 0.72f).coerceIn(0.30f, 0.95f)
-        set(value) = prefs.edit().putFloat(KEY_BUTTON_OPACITY, value.coerceIn(0.30f, 0.95f)).apply()
+        get() = prefs.getFloat(KEY_BUTTON_OPACITY, 0.46f).coerceIn(0.22f, 0.90f)
+        set(value) = prefs.edit().putFloat(KEY_BUTTON_OPACITY, value.coerceIn(0.22f, 0.90f)).apply()
 
     var hapticsEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTICS, true)
@@ -125,6 +139,7 @@ class SettingsManager(context: Context) {
         private const val KEY_SFX_VOL = "sfx_volume"
         private const val KEY_MUTED = "muted"
         private const val KEY_CONTROL_STYLE = "control_style"
+        private const val KEY_CONTROL_LAYOUT = "control_layout"
         private const val KEY_BUTTON_SCALE = "button_scale"
         private const val KEY_BUTTON_OPACITY = "button_opacity"
         private const val KEY_HAPTICS = "haptics_enabled"

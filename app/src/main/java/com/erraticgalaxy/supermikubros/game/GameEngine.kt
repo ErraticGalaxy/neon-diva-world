@@ -435,8 +435,8 @@ class GameEngine(
         updateEnemies(dt)
         updateProjectiles(dt)
 
-        // Smooth Mario-style forward-leading camera
-        val targetCam = (player.x - viewportTilesWidth * 0.36f)
+        // Smooth Mario-style forward-leading camera (keeps player cleanly framed in open center)
+        val targetCam = (player.x - viewportTilesWidth * 0.40f)
             .coerceIn(0f, max(0f, level.width - viewportTilesWidth))
         cameraX += (targetCam - cameraX) * min(1f, dt * 8f)
 

@@ -24,13 +24,14 @@ import com.erraticgalaxy.supermikubros.graphics.SpritePose
 import com.erraticgalaxy.supermikubros.model.PlayableCharacter
 import com.erraticgalaxy.supermikubros.updater.GitHubUpdater
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Animated 16-bit retro Splash Screen.
- * Plays the chiptune startup chime, animates pixel Miku & equalizer bars,
- * and silently checks GitHub Releases in the background when enabled in Settings.
+ * Upgraded 16-bit Cyber-Concert Splash Screen.
+ * Features twinkling pixel starfield, glowing holographic ring, bouncing Miku & Teto duo,
+ * 3D extruded arcade logo, animated spectrum bars, and loading bar.
  */
 class SplashActivity : AppCompatActivity() {
 
@@ -52,7 +53,6 @@ class SplashActivity : AppCompatActivity() {
         ChiptuneEngine.start()
         ChiptuneEngine.playMusic(MusicTrack.SPLASH, forceRestart = true)
 
-        // Silent background GitHub Releases auto-update check
         if (settings.autoCheckUpdates) {
             Thread {
                 GitHubUpdater.checkForUpdate(
@@ -61,8 +61,7 @@ class SplashActivity : AppCompatActivity() {
             }.start()
         }
 
-        // Proceed automatically to Start Screen after splash animation
-        handler.postDelayed({ goToMainMenu() }, 2700L)
+        handler.postDelayed({ goToMainMenu() }, 2800L)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -75,6 +74,7 @@ class SplashActivity : AppCompatActivity() {
         navigated = true
         handler.removeCallbacksAndMessages(null)
         startActivity(Intent(this, MainMenuActivity::class.java))
+        @Suppress("DEPRECATION")
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
     }
@@ -92,7 +92,10 @@ class SplashActivity : AppCompatActivity() {
 
         private val startMs = System.currentTimeMillis()
         private val bgPaint = Paint()
-        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
         private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
             isFakeBoldText = true
@@ -100,6 +103,7 @@ class SplashActivity : AppCompatActivity() {
         }
         private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
+            isFakeBoldText = true
             textAlign = Paint.Align.CENTER
         }
         private val spriteDst = RectF()
@@ -119,54 +123,124 @@ class SplashActivity : AppCompatActivity() {
             if (w <= 0f || h <= 0f) return
 
             val elapsed = (System.currentTimeMillis() - startMs) / 1000f
+            val cx = w * 0.5f
 
-            // Deep synth-night gradient backdrop
+            // Rich cyber-concert night sky gradient
             bgPaint.shader = LinearGradient(
-                0f, 0f, 0f, h,
-                Color.parseColor("#0A0D1E"),
-                Color.parseColor("#18224A"),
+                0f, 0f, w, h,
+                intArrayOf(Color.parseColor("#080B1C"), Color.parseColor("#131B45"), Color.parseColor("#2A113E")),
+                null,
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w, h, bgPaint)
             bgPaint.shader = null
 
-            // Animated 16-bit audio equalizer bars behind logo
-            val barCount = 18
-            val barW = w / (barCount * 1.4f)
+            // Twinkling pixel stars
+            for (i in 0 until 28) {
+                val sx = ((i * 197 + 43) % 100) / 100f * w
+                val sy = ((i * 131 + 29) % 75) / 100f * h
+                val twinkle = (0.35f + 0.65f * abs(sin(elapsed * 3.2 + i))).toFloat()
+                paint.color = if (i % 3 == 0) Color.parseColor("#63FFF4") else Color.WHITE
+                paint.alpha = (twinkle * 210).toInt()
+                val sz = if (i % 4 == 0) 6f else 4f
+                canvas.drawRect(sx, sy, sx + sz, sy + sz, paint)
+            }
+            paint.alpha = 255
+
+            // Animated neon equalizer spectrum along bottom
+            val barCount = 24
+            val barW = w / (barCount * 1.35f)
             val gap = (w - barCount * barW) / (barCount + 1)
             for (i in 0 until barCount) {
-                val wave = abs(sin(elapsed * 5.2 + i * 0.55)).toFloat()
-                val bh = h * (0.08f + wave * 0.26f)
+                val wave = abs(sin(elapsed * 5.8 + i * 0.48)).toFloat()
+                val bh = h * (0.06f + wave * 0.24f)
                 val bx = gap + i * (barW + gap)
-                barPaint.color = if (i % 2 == 0) Color.argb(65, 57, 197, 187) else Color.argb(65, 255, 77, 141)
-                canvas.drawRect(bx, h - bh, bx + barW, h, barPaint)
+                paint.color = when (i % 3) {
+                    0 -> Color.argb(80, 57, 197, 187)
+                    1 -> Color.argb(80, 255, 77, 141)
+                    else -> Color.argb(75, 167, 139, 250)
+                }
+                canvas.drawRect(bx, h - bh, bx + barW, h, paint)
             }
 
-            // Bouncing featured character sprite (Miku or currently chosen Vocaloid!)
-            val spriteSize = min(w, h) * 0.30f
-            val bounce = abs(sin(elapsed * 7.0)).toFloat() * spriteSize * 0.18f
-            val pose = if (bounce > spriteSize * 0.06f) SpritePose.JUMP else SpritePose.WALK1
-            val sprite = PixelArtSprites.getCharacterSprite(featuredChar, pose, facingRight = true, firePower = false)
-            val cx = w * 0.5f
-            val cy = h * 0.34f - bounce
-            spriteDst.set(cx - spriteSize * 0.42f, cy - spriteSize * 0.55f, cx + spriteSize * 0.42f, cy + spriteSize * 0.55f)
-            PixelArtSprites.drawScaled(canvas, sprite, spriteDst)
+            // Glowing holographic stage rings behind characters
+            val ringY = h * 0.34f
+            val ringR = min(w, h) * (0.21f + 0.015f * sin(elapsed * 5f))
+            strokePaint.strokeWidth = 5f
+            strokePaint.color = Color.argb(120, 57, 197, 187)
+            canvas.drawCircle(cx, ringY, ringR, strokePaint)
+            strokePaint.strokeWidth = 3f
+            strokePaint.color = Color.argb(95, 255, 77, 141)
+            canvas.drawCircle(cx, ringY, ringR * 1.18f, strokePaint)
 
-            // Retro 16-bit Title Reveal
-            val fadeAlpha = ((elapsed / 0.55f).coerceIn(0f, 1f) * 255).toInt()
+            // Featured Diva + Teto/Miku buddy bouncing together!
+            val buddy = if (featuredChar == PlayableCharacter.TETO) PlayableCharacter.MIKU else PlayableCharacter.TETO
+            val spriteSize = min(w, h) * 0.27f
+
+            // Main hero (center-left)
+            val b1 = abs(sin(elapsed * 7.2)).toFloat() * spriteSize * 0.20f
+            val p1 = if (b1 > spriteSize * 0.07f) SpritePose.JUMP else SpritePose.WALK1
+            val s1 = PixelArtSprites.getCharacterSprite(featuredChar, p1, facingRight = true, firePower = false)
+            val x1 = cx - spriteSize * 0.52f
+            spriteDst.set(x1 - spriteSize * 0.40f, ringY - spriteSize * 0.50f - b1, x1 + spriteSize * 0.40f, ringY + spriteSize * 0.54f - b1)
+            PixelArtSprites.drawScaled(canvas, s1, spriteDst)
+
+            // Co-star buddy (center-right)
+            val b2 = abs(sin(elapsed * 7.2 + 1.1)).toFloat() * spriteSize * 0.20f
+            val p2 = if (b2 > spriteSize * 0.07f) SpritePose.JUMP else SpritePose.WALK2
+            val s2 = PixelArtSprites.getCharacterSprite(buddy, p2, facingRight = false, firePower = false)
+            val x2 = cx + spriteSize * 0.52f
+            spriteDst.set(x2 - spriteSize * 0.40f, ringY - spriteSize * 0.50f - b2, x2 + spriteSize * 0.40f, ringY + spriteSize * 0.54f - b2)
+            PixelArtSprites.drawScaled(canvas, s2, spriteDst)
+
+            // Orbiting musical notes
+            subPaint.textSize = min(w, h) * 0.06f
+            for (n in 0 until 4) {
+                val ang = elapsed * 2.2 + n * (Math.PI * 0.5)
+                val nx = cx + (cos(ang) * ringR * 1.32f).toFloat()
+                val ny = ringY + (sin(ang) * ringR * 0.72f).toFloat()
+                subPaint.color = if (n % 2 == 0) RetroUi.GOLD else RetroUi.MIKU_PINK
+                canvas.drawText(if (n % 2 == 0) "♪" else "♫", nx, ny, subPaint)
+            }
+
+            // 3D Extruded Arcade Title Reveal
+            val fadeAlpha = ((elapsed / 0.45f).coerceIn(0f, 1f) * 255).toInt()
+            val titleY = h * 0.67f
             titlePaint.textSize = min(w, h) * 0.115f
-            titlePaint.color = Color.argb(fadeAlpha, 0, 0, 0)
-            canvas.drawText("SUPER MIKU BROS.", cx + 5f, h * 0.65f + 5f, titlePaint)
-            titlePaint.color = Color.argb(fadeAlpha, 57, 197, 187)
-            canvas.drawText("SUPER MIKU BROS.", cx, h * 0.65f, titlePaint)
+            titlePaint.color = Color.argb(fadeAlpha, 18, 8, 36)
+            canvas.drawText("SUPER MIKU BROS.", cx + 6f, titleY + 6f, titlePaint)
+            titlePaint.color = Color.argb(fadeAlpha, 255, 77, 141)
+            canvas.drawText("SUPER MIKU BROS.", cx + 3f, titleY + 3f, titlePaint)
+            titlePaint.shader = LinearGradient(
+                0f, titleY - titlePaint.textSize, 0f, titleY,
+                Color.parseColor("#B8FFF9"),
+                Color.parseColor("#39C5BB"),
+                Shader.TileMode.CLAMP
+            )
+            titlePaint.alpha = fadeAlpha
+            canvas.drawText("SUPER MIKU BROS.", cx, titleY, titlePaint)
+            titlePaint.shader = null
+            titlePaint.alpha = 255
 
-            subPaint.textSize = min(w, h) * 0.044f
+            subPaint.textSize = min(w, h) * 0.040f
             subPaint.color = Color.argb(fadeAlpha, 255, 213, 79)
-            canvas.drawText("★ 16-BIT SYNTH PLATFORMER • v${BuildConfig.VERSION_NAME} ★", cx, h * 0.75f, subPaint)
+            canvas.drawText("★ VOCALOID 16-BIT PLATFORMER • v${BuildConfig.VERSION_NAME} ★", cx, h * 0.76f, subPaint)
 
-            subPaint.textSize = min(w, h) * 0.032f
-            subPaint.color = Color.argb((fadeAlpha * 0.75f).toInt(), 200, 220, 240)
-            canvas.drawText("TAP ANYWHERE TO SKIP", cx, h * 0.88f, subPaint)
+            // Sleek neon loading bar
+            val barTotalW = w * 0.36f
+            val barH = 12f
+            val barLeft = cx - barTotalW * 0.5f
+            val barTop = h * 0.83f
+            paint.color = Color.parseColor("#1D254A")
+            canvas.drawRoundRect(barLeft, barTop, barLeft + barTotalW, barTop + barH, 6f, 6f, paint)
+            val progress = (elapsed / 2.6f).coerceIn(0f, 1f)
+            paint.shader = LinearGradient(barLeft, 0f, barLeft + barTotalW, 0f, RetroUi.MIKU_TEAL, RetroUi.MIKU_PINK, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(barLeft, barTop, barLeft + barTotalW * progress, barTop + barH, 6f, 6f, paint)
+            paint.shader = null
+
+            subPaint.textSize = min(w, h) * 0.028f
+            subPaint.color = Color.argb((fadeAlpha * 0.72f).toInt(), 203, 213, 225)
+            canvas.drawText("TAP ANYWHERE TO START", cx, h * 0.93f, subPaint)
 
             postInvalidateOnAnimation()
         }

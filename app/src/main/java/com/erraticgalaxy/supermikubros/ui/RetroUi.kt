@@ -7,12 +7,14 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -31,16 +33,37 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 object RetroUi {
 
-    val BG_DARK = Color.parseColor("#0D1021")
-    val PANEL_BG = Color.parseColor("#E6161C36")
+    val BG_DARK = Color.parseColor("#0A0D1E")
+    val PANEL_BG = Color.parseColor("#E8141B36")
     val MIKU_TEAL = Color.parseColor("#39C5BB")
+    val MIKU_CYAN = Color.parseColor("#63FFF4")
     val MIKU_PINK = Color.parseColor("#FF4D8D")
     val GOLD = Color.parseColor("#FFD54F")
+    val VIOLET = Color.parseColor("#A78BFA")
     val TEXT_WHITE = Color.parseColor("#F8FAFC")
     val TEXT_MUTED = Color.parseColor("#94A3B8")
 
     fun dp(context: Context, value: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
+
+    fun darken(color: Int, factor: Float = 0.65f): Int {
+        return Color.argb(
+            Color.alpha(color),
+            (Color.red(color) * factor).toInt().coerceIn(0, 255),
+            (Color.green(color) * factor).toInt().coerceIn(0, 255),
+            (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        )
+    }
+
+    fun lighten(color: Int, ratio: Float = 0.28f): Int {
+        val inv = 1f - ratio
+        return Color.argb(
+            Color.alpha(color),
+            (Color.red(color) * inv + 255 * ratio).toInt().coerceIn(0, 255),
+            (Color.green(color) * inv + 255 * ratio).toInt().coerceIn(0, 255),
+            (Color.blue(color) * inv + 255 * ratio).toInt().coerceIn(0, 255)
+        )
+    }
 
     fun applyImmersiveFullscreen(activity: Activity) {
         try {
@@ -79,17 +102,69 @@ object RetroUi {
         ChiptuneEngine.muted = s.muted
     }
 
+    fun screenGradientBg(): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.parseColor("#0A0D20"),
+                Color.parseColor("#131B3E"),
+                Color.parseColor("#1B1238")
+            )
+        )
+    }
+
     fun panelBackground(
         context: Context,
         fillColor: Int = PANEL_BG,
         strokeColor: Int = MIKU_TEAL,
-        radiusDp: Float = 10f,
+        radiusDp: Float = 12f,
         strokeDp: Float = 2f
     ): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(fillColor)
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(lighten(fillColor, 0.08f), darken(fillColor, 0.85f))
+        ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
             setStroke(dp(context, strokeDp), strokeColor)
+        }
+    }
+
+    /**
+     * Glossy 3D Beveled Arcade Button with vertical gradient, bottom pixel shadow lip,
+     * glowing accent border, and tactile press bounce.
+     */
+    fun arcadeButtonBg(
+        context: Context,
+        accentColor: Int,
+        fillTop: Int,
+        fillBottom: Int,
+        radiusDp: Float = 12f
+    ): LayerDrawable {
+        val rad = dp(context, radiusDp).toFloat()
+        val bevel = dp(context, 4f)
+
+        val shadowLayer = GradientDrawable().apply {
+            setColor(darken(accentColor, 0.45f))
+            cornerRadius = rad
+        }
+        val mainLayer = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(fillTop, fillBottom)
+        ).apply {
+            cornerRadius = rad
+            setStroke(dp(context, 2f), accentColor)
+        }
+        val glossLayer = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(62, 255, 255, 255), Color.argb(0, 255, 255, 255))
+        ).apply {
+            cornerRadius = rad
+        }
+
+        return LayerDrawable(arrayOf(shadowLayer, mainLayer, glossLayer)).apply {
+            setLayerInset(0, 0, bevel, 0, 0)
+            setLayerInset(1, 0, 0, 0, bevel)
+            setLayerInset(2, dp(context, 3f), dp(context, 2f), dp(context, 3f), dp(context, 16f))
         }
     }
 
@@ -97,8 +172,8 @@ object RetroUi {
         context: Context,
         label: String,
         accentColor: Int = MIKU_TEAL,
-        fillColor: Int = Color.parseColor("#182142"),
-        textSizeSp: Float = 15f,
+        fillColor: Int = Color.parseColor("#1B254B"),
+        textSizeSp: Float = 14f,
         onClick: () -> Unit
     ): Button {
         return Button(context).apply {
@@ -106,14 +181,82 @@ object RetroUi {
             setTextColor(TEXT_WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
             typeface = Typeface.MONOSPACE
+            paint.isFakeBoldText = true
             isAllCaps = true
-            background = panelBackground(context, fillColor, accentColor, radiusDp = 8f, strokeDp = 2f)
-            setPadding(dp(context, 16f), dp(context, 10f), dp(context, 16f), dp(context, 10f))
+            setShadowLayer(3f, 0f, 2f, Color.parseColor("#AA000000"))
+            background = arcadeButtonBg(
+                context,
+                accentColor = accentColor,
+                fillTop = lighten(fillColor, 0.14f),
+                fillBottom = darken(fillColor, 0.78f),
+                radiusDp = 11f
+            )
+            setPadding(dp(context, 16f), dp(context, 10f), dp(context, 16f), dp(context, 13f))
+            stateListAnimator = null
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(60).start()
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+                    }
+                }
+                false
+            }
             setOnClickListener {
                 ChiptuneEngine.playSfx(SfxType.MENU_CONFIRM)
                 onClick()
             }
         }
+    }
+
+    fun pillBadge(context: Context, text: String, accentColor: Int, textSizeSp: Float = 10f): TextView {
+        return TextView(context).apply {
+            this.text = text
+            setTextColor(TEXT_WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
+            typeface = Typeface.MONOSPACE
+            paint.isFakeBoldText = true
+            background = GradientDrawable().apply {
+                setColor(Color.argb(175, Color.red(darken(accentColor, 0.4f)), Color.green(darken(accentColor, 0.4f)), Color.blue(darken(accentColor, 0.4f))))
+                cornerRadius = dp(context, 20f).toFloat()
+                setStroke(dp(context, 1.5f), accentColor)
+            }
+            setPadding(dp(context, 10f), dp(context, 4f), dp(context, 10f), dp(context, 4f))
+        }
+    }
+
+    /**
+     * Segmented neon stat meter (5 glowing pixel blocks) for Character Select.
+     */
+    fun buildStatBarRow(context: Context, label: String, value: Int, barColor: Int): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(context, 4f)
+            }
+        }
+        row.addView(retroBody(context, label, 11f, TEXT_MUTED).apply {
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(dp(context, 46f), LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        for (i in 1..5) {
+            val active = i <= value
+            val seg = View(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(if (active) barColor else Color.parseColor("#232B4D"))
+                    cornerRadius = dp(context, 3f).toFloat()
+                    if (active) setStroke(dp(context, 1f), lighten(barColor, 0.45f))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(context, 10f), 1f).apply {
+                    marginEnd = dp(context, 4f)
+                }
+            }
+            row.addView(seg)
+        }
+        return row
     }
 
     fun retroTitle(context: Context, text: String, sizeSp: Float = 22f, color: Int = MIKU_TEAL): TextView {
@@ -123,7 +266,7 @@ object RetroUi {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
             typeface = Typeface.MONOSPACE
             paint.isFakeBoldText = true
-            setShadowLayer(4f, 2f, 2f, Color.BLACK)
+            setShadowLayer(6f, 2f, 3f, Color.parseColor("#DD000000"))
         }
     }
 
@@ -136,10 +279,6 @@ object RetroUi {
         }
     }
 
-    /**
-     * Shows a retro-styled GitHub Release update dialog, downloads the APK with live progress,
-     * and launches Android's PackageInstaller via FileProvider.
-     */
     fun showUpdateDialog(activity: Activity, release: ReleaseInfo, currentVersion: String) {
         val mainHandler = Handler(Looper.getMainLooper())
         val container = LinearLayout(activity).apply {

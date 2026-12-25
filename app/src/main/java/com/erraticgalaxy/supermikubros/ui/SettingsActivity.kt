@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.erraticgalaxy.supermikubros.BuildConfig
 import com.erraticgalaxy.supermikubros.audio.ChiptuneEngine
 import com.erraticgalaxy.supermikubros.audio.SfxType
+import com.erraticgalaxy.supermikubros.data.ControlLayoutMode
 import com.erraticgalaxy.supermikubros.data.ControlStyle
 import com.erraticgalaxy.supermikubros.data.DifficultyMode
 import com.erraticgalaxy.supermikubros.data.SettingsManager
@@ -25,8 +26,7 @@ import com.erraticgalaxy.supermikubros.updater.GitHubUpdater
 import com.erraticgalaxy.supermikubros.updater.UpdateCheckResult
 
 /**
- * Settings & One-Tap Update Screen.
- * Covers Audio, Phone/Tablet Touch Controls, Retro Visuals, Gameplay Difficulty, and Updates.
+ * Polished Arcade Settings & One-Tap Update Screen.
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -41,11 +41,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(RetroUi.BG_DARK)
+            background = RetroUi.screenGradientBg()
             setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 12f), RetroUi.dp(context, 18f), RetroUi.dp(context, 12f))
         }
 
-        // Top Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -53,10 +52,10 @@ class SettingsActivity : AppCompatActivity() {
                 bottomMargin = RetroUi.dp(context, 10f)
             }
         }
-        topBar.addView(RetroUi.retroButton(this, "◀ BACK", RetroUi.MIKU_TEAL, textSizeSp = 12f) {
+        topBar.addView(RetroUi.retroButton(this, "◀ BACK", RetroUi.MIKU_TEAL, Color.parseColor("#133D48"), textSizeSp = 12f) {
             finish()
         })
-        topBar.addView(RetroUi.retroTitle(this, "  ⚙ SETTINGS", 18f, Color.parseColor("#A78BFA")).apply {
+        topBar.addView(RetroUi.retroTitle(this, "  ⚙ SETTINGS & CONTROLS", 18f, RetroUi.VIOLET).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             gravity = Gravity.CENTER
         })
@@ -80,8 +79,8 @@ class SettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        // --- LEFT COLUMN: Audio + Touch Controls ---
-        val audioCard = sectionCard("🔊 CHIPTUNE AUDIO", RetroUi.MIKU_TEAL)
+        // --- LEFT COLUMN: Audio + Phone & Tablet Controls ---
+        val audioCard = sectionCard("🔊 VOCALOID SYNTH AUDIO", RetroUi.MIKU_TEAL)
         audioCard.addView(buildToggle("Mute All Audio", settings.muted) { checked ->
             settings.muted = checked
             RetroUi.syncAudioSettings(this)
@@ -98,17 +97,43 @@ class SettingsActivity : AppCompatActivity() {
         leftCol.addView(audioCard)
 
         val controlsCard = sectionCard("🎮 PHONE & TABLET CONTROLS", RetroUi.MIKU_PINK)
+
+        // New Raised Stage vs Overlay toggle so buttons NEVER cover the player!
+        val layoutBtn = RetroUi.retroButton(
+            this,
+            "VIEW: ${settings.controlLayout.label}",
+            RetroUi.MIKU_TEAL,
+            Color.parseColor("#133D48"),
+            textSizeSp = 11f
+        ) {}.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 8f)
+            }
+        }
+        layoutBtn.setOnClickListener {
+            ChiptuneEngine.playSfx(SfxType.MENU_MOVE)
+            val next = if (settings.controlLayout == ControlLayoutMode.RAISED_STAGE) ControlLayoutMode.OVERLAY else ControlLayoutMode.RAISED_STAGE
+            settings.controlLayout = next
+            layoutBtn.text = "VIEW: ${next.label}"
+        }
+        controlsCard.addView(layoutBtn)
+
         val styleBtn = RetroUi.retroButton(
             this,
-            "CONTROL MODE: ${settings.controlStyle.label}",
+            "PAD: ${settings.controlStyle.label}",
             RetroUi.MIKU_PINK,
-            textSizeSp = 12f
-        ) {}
+            Color.parseColor("#541634"),
+            textSizeSp = 11f
+        ) {}.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 6f)
+            }
+        }
         styleBtn.setOnClickListener {
             ChiptuneEngine.playSfx(SfxType.MENU_MOVE)
             val next = if (settings.controlStyle == ControlStyle.DPAD) ControlStyle.ANALOG else ControlStyle.DPAD
             settings.controlStyle = next
-            styleBtn.text = "CONTROL MODE: ${next.label}"
+            styleBtn.text = "PAD: ${next.label}"
         }
         controlsCard.addView(styleBtn)
 
@@ -118,8 +143,8 @@ class SettingsActivity : AppCompatActivity() {
             }
         )
         controlsCard.addView(
-            buildSlider("Touch Button Opacity", ((settings.buttonOpacity - 0.30f) / 0.65f * 100).toInt(), 100) { pct ->
-                settings.buttonOpacity = 0.30f + (pct / 100f) * 0.65f
+            buildSlider("Touch Button Opacity", ((settings.buttonOpacity - 0.22f) / 0.68f * 100).toInt(), 100) { pct ->
+                settings.buttonOpacity = 0.22f + (pct / 100f) * 0.68f
             }
         )
         controlsCard.addView(buildToggle("Haptic Vibration Feedback", settings.hapticsEnabled) { checked ->
@@ -139,8 +164,13 @@ class SettingsActivity : AppCompatActivity() {
             this,
             "DIFFICULTY: ${settings.difficulty.label}",
             RetroUi.GOLD,
-            textSizeSp = 12f
-        ) {}
+            Color.parseColor("#47350B"),
+            textSizeSp = 11f
+        ) {}.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = RetroUi.dp(context, 4f)
+            }
+        }
         diffBtn.setOnClickListener {
             ChiptuneEngine.playSfx(SfxType.MENU_MOVE)
             val next = if (settings.difficulty == DifficultyMode.CLASSIC) DifficultyMode.CASUAL else DifficultyMode.CLASSIC
@@ -151,8 +181,10 @@ class SettingsActivity : AppCompatActivity() {
         rightCol.addView(visualCard)
 
         val updateCard = sectionCard("⬇ UPDATES", Color.parseColor("#4ADE80"))
-        updateCard.addView(RetroUi.retroBody(this, "Installed Version: v${BuildConfig.VERSION_NAME}", 12f, RetroUi.GOLD).apply {
-            setPadding(0, 0, 0, RetroUi.dp(context, 4f))
+        updateCard.addView(RetroUi.pillBadge(this, "INSTALLED: v${BuildConfig.VERSION_NAME}", RetroUi.GOLD, 10f).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 6f)
+            }
         })
         updateCard.addView(buildToggle("Auto-Check for Updates on Launch", settings.autoCheckUpdates) { checked ->
             settings.autoCheckUpdates = checked
@@ -165,7 +197,7 @@ class SettingsActivity : AppCompatActivity() {
             this,
             "🔄 CHECK FOR UPDATES",
             Color.parseColor("#4ADE80"),
-            Color.parseColor("#113325"),
+            Color.parseColor("#13422B"),
             textSizeSp = 13f
         ) {
             runManualUpdateCheck()
@@ -179,7 +211,7 @@ class SettingsActivity : AppCompatActivity() {
         updateStatusText = RetroUi.retroBody(
             this,
             GitHubUpdater.cachedAvailableUpdate?.let { "Update v${it.versionName} is ready to install!" }
-                ?: "Tap the button above to check for updates.",
+                ?: "Tap above to check for new builds.",
             11f,
             RetroUi.TEXT_MUTED
         ).apply {
@@ -188,7 +220,7 @@ class SettingsActivity : AppCompatActivity() {
         updateCard.addView(updateStatusText)
 
         updateCard.addView(
-            RetroUi.retroButton(this, "🗑 RESET HIGH SCORES", Color.parseColor("#EF4444"), Color.parseColor("#35141C"), 11f) {
+            RetroUi.retroButton(this, "🗑 RESET HIGH SCORES", Color.parseColor("#EF4444"), Color.parseColor("#4A141E"), 11f) {
                 AlertDialog.Builder(this)
                     .setTitle("Reset Progress?")
                     .setMessage("This will clear your high score and stage completion stars.")
@@ -247,7 +279,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun sectionCard(title: String, accent: Int): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = RetroUi.panelBackground(context, Color.parseColor("#141B36"), accent, 10f, 1.8f)
+            background = RetroUi.panelBackground(context, Color.parseColor("#E6141C38"), accent, 12f, 2f)
             setPadding(RetroUi.dp(context, 14f), RetroUi.dp(context, 12f), RetroUi.dp(context, 14f), RetroUi.dp(context, 12f))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = RetroUi.dp(context, 12f)

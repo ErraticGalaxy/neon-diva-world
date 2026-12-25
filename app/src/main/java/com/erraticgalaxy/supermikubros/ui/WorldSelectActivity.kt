@@ -1,9 +1,15 @@
 package com.erraticgalaxy.supermikubros.ui
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatActivity
@@ -13,7 +19,7 @@ import com.erraticgalaxy.supermikubros.game.LevelLibrary
 import com.erraticgalaxy.supermikubros.graphics.LevelTheme
 
 /**
- * World & Stage Selector for all 4 handcrafted Super Miku Bros. stages.
+ * Upgraded World Select Screen with live miniature 16-bit scene preview banners for each of the 4 worlds.
  */
 class WorldSelectActivity : AppCompatActivity() {
 
@@ -25,20 +31,19 @@ class WorldSelectActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(RetroUi.BG_DARK)
-            setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 14f), RetroUi.dp(context, 18f), RetroUi.dp(context, 14f))
+            background = RetroUi.screenGradientBg()
+            setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 12f), RetroUi.dp(context, 18f), RetroUi.dp(context, 12f))
         }
 
-        // Top Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 14f)
+                bottomMargin = RetroUi.dp(context, 12f)
             }
         }
-        topBar.addView(RetroUi.retroButton(this, "◀ BACK", RetroUi.TEXT_MUTED, textSizeSp = 12f) { finish() })
-        topBar.addView(RetroUi.retroTitle(this, "  🗺 SELECT WORLD  •  PLAYING AS ${settings.selectedCharacter.shortName}", 18f, RetroUi.GOLD).apply {
+        topBar.addView(RetroUi.retroButton(this, "◀ BACK", RetroUi.TEXT_MUTED, Color.parseColor("#1D2442"), textSizeSp = 12f) { finish() })
+        topBar.addView(RetroUi.retroTitle(this, "  🗺 SELECT WORLD  •  DIVA: ${settings.selectedCharacter.shortName}", 18f, RetroUi.GOLD).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             gravity = Gravity.CENTER
         })
@@ -69,6 +74,7 @@ class WorldSelectActivity : AppCompatActivity() {
         scroll.addView(grid)
         root.addView(scroll)
         setContentView(root)
+        RetroUi.applyImmersiveFullscreen(this)
     }
 
     private fun buildWorldCard(meta: LevelLibrary.LevelMeta, marginEndDp: Float): LinearLayout {
@@ -83,28 +89,108 @@ class WorldSelectActivity : AppCompatActivity() {
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = RetroUi.panelBackground(context, Color.parseColor("#161D3A"), accent, 12f, 2f)
-            setPadding(RetroUi.dp(context, 16f), RetroUi.dp(context, 14f), RetroUi.dp(context, 16f), RetroUi.dp(context, 14f))
+            background = RetroUi.panelBackground(context, Color.parseColor("#E6161E3D"), accent, 14f, 2.2f)
+            setPadding(RetroUi.dp(context, 12f), RetroUi.dp(context, 12f), RetroUi.dp(context, 12f), RetroUi.dp(context, 12f))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = RetroUi.dp(context, marginEndDp)
             }
 
-            addView(RetroUi.retroTitle(context, "WORLD ${meta.worldCode}  ${if (cleared) "★ CLEARED" else ""}", 16f, accent))
-            addView(RetroUi.retroBody(context, meta.name, 15f, RetroUi.TEXT_WHITE).apply {
+            // Miniature Pixel Art Theme Banner
+            addView(WorldPreviewBanner(context, meta.theme).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 56f)).apply {
+                    bottomMargin = RetroUi.dp(context, 8f)
+                }
+            })
+
+            val titleRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(RetroUi.retroTitle(context, "WORLD ${meta.worldCode}", 15f, accent).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (cleared) {
+                titleRow.addView(RetroUi.pillBadge(context, "★ CLEARED", RetroUi.GOLD, 9f))
+            }
+            addView(titleRow)
+
+            addView(RetroUi.retroBody(context, meta.name, 14f, RetroUi.TEXT_WHITE).apply {
                 paint.isFakeBoldText = true
-                setPadding(0, RetroUi.dp(context, 4f), 0, RetroUi.dp(context, 2f))
+                setPadding(0, RetroUi.dp(context, 3f), 0, RetroUi.dp(context, 1f))
             })
-            addView(RetroUi.retroBody(context, meta.subtitle, 11f, RetroUi.TEXT_MUTED))
-            addView(RetroUi.retroBody(context, "BEST SCORE: ${String.format("%06d", best)}", 11f, RetroUi.GOLD).apply {
-                setPadding(0, RetroUi.dp(context, 6f), 0, RetroUi.dp(context, 10f))
+            addView(RetroUi.retroBody(context, "${meta.subtitle}  •  BEST ${String.format("%06d", best)}", 10f, RetroUi.TEXT_MUTED).apply {
+                setPadding(0, 0, 0, RetroUi.dp(context, 8f))
             })
-            addView(RetroUi.retroButton(context, "▶ PLAY WORLD ${meta.worldCode}", accent, textSizeSp = 12f) {
+            addView(RetroUi.retroButton(context, "▶ PLAY ${meta.worldCode}", accent, RetroUi.darken(accent, 0.35f), textSizeSp = 12f) {
                 val intent = Intent(this@WorldSelectActivity, GameActivity::class.java).apply {
                     putExtra(GameActivity.EXTRA_LEVEL_INDEX, meta.index)
                 }
                 startActivity(intent)
                 finish()
             })
+        }
+    }
+
+    private class WorldPreviewBanner(context: Context, private val theme: LevelTheme) : View(context) {
+        private val paint = Paint()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+
+            val (topC, botC) = when (theme) {
+                LevelTheme.MELODY_MEADOW -> Color.parseColor("#1D3E8A") to Color.parseColor("#6CE5F5")
+                LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#080B1A") to Color.parseColor("#1E295E")
+                LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#3B267D") to Color.parseColor("#FFA5C8")
+                LevelTheme.DIVA_CASTLE -> Color.parseColor("#16081D") to Color.parseColor("#4D122E")
+            }
+            paint.shader = LinearGradient(0f, 0f, 0f, h, topC, botC, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(0f, 0f, w, h, 14f, 14f, paint)
+            paint.shader = null
+
+            when (theme) {
+                LevelTheme.MELODY_MEADOW -> {
+                    paint.color = Color.WHITE
+                    canvas.drawRect(w * 0.12f, h * 0.18f, w * 0.28f, h * 0.34f, paint)
+                    canvas.drawRect(w * 0.58f, h * 0.14f, w * 0.74f, h * 0.28f, paint)
+                    paint.color = Color.parseColor("#2EE6A6")
+                    canvas.drawRect(0f, h * 0.76f, w, h, paint)
+                    paint.color = Color.parseColor("#1BC49E")
+                    canvas.drawRect(w * 0.68f, h * 0.42f, w * 0.80f, h * 0.76f, paint)
+                    paint.color = Color.parseColor("#FFD23F")
+                    canvas.drawRect(w * 0.26f, h * 0.44f, w * 0.34f, h * 0.60f, paint)
+                }
+                LevelTheme.NEON_UNDERGROUND -> {
+                    for (i in 0 until 10) {
+                        paint.color = if (i % 2 == 0) Color.argb(120, 57, 197, 187) else Color.argb(120, 255, 77, 141)
+                        val bh = h * (0.25f + (i % 3) * 0.18f)
+                        canvas.drawRect(w * 0.06f + i * w * 0.09f, h - bh, w * 0.11f + i * w * 0.09f, h, paint)
+                    }
+                    paint.color = Color.parseColor("#39C5BB")
+                    canvas.drawRect(0f, h * 0.82f, w, h, paint)
+                }
+                LevelTheme.SKY_SYNTHWAY -> {
+                    paint.color = Color.parseColor("#FFE6F2")
+                    canvas.drawRect(w * 0.08f, h * 0.66f, w * 0.34f, h * 0.82f, paint)
+                    canvas.drawRect(w * 0.44f, h * 0.48f, w * 0.72f, h * 0.64f, paint)
+                    paint.color = Color.parseColor("#FF78B4")
+                    canvas.drawRect(w * 0.08f, h * 0.66f, w * 0.34f, h * 0.71f, paint)
+                    canvas.drawRect(w * 0.44f, h * 0.48f, w * 0.72f, h * 0.53f, paint)
+                    paint.color = Color.parseColor("#FFE652")
+                    canvas.drawCircle(w * 0.84f, h * 0.30f, h * 0.16f, paint)
+                }
+                LevelTheme.DIVA_CASTLE -> {
+                    paint.color = Color.parseColor("#373B4E")
+                    canvas.drawRect(w * 0.05f, h * 0.55f, w * 0.36f, h, paint)
+                    canvas.drawRect(w * 0.62f, h * 0.55f, w * 0.95f, h, paint)
+                    paint.color = Color.parseColor("#FF5C8A")
+                    canvas.drawRect(w * 0.36f, h * 0.60f, w * 0.62f, h * 0.70f, paint)
+                    paint.color = Color.parseColor("#FF7A2F")
+                    canvas.drawRect(0f, h * 0.82f, w, h, paint)
+                }
+            }
         }
     }
 

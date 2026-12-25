@@ -11,8 +11,8 @@ android {
         applicationId = "com.erraticgalaxy.supermikubros"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2-prealpha"
+        versionCode = 4
+        versionName = "0.1.3-prealpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

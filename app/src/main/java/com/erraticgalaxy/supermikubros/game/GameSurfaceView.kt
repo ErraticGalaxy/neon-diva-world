@@ -17,6 +17,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.erraticgalaxy.supermikubros.data.ControlLayoutMode
 import com.erraticgalaxy.supermikubros.data.ControlStyle
 import com.erraticgalaxy.supermikubros.data.SettingsManager
 import com.erraticgalaxy.supermikubros.graphics.LevelTheme
@@ -146,6 +147,7 @@ class GameSurfaceView @JvmOverloads constructor(
     }
 
     private var lastLayoutScale = -1f
+    private var lastLayoutMode: ControlLayoutMode? = null
     private var dpadSplitX = 0f
 
     fun refreshControlLayout() {
@@ -154,50 +156,66 @@ class GameSurfaceView @JvmOverloads constructor(
         }
     }
 
+    private fun computeWorldHeight(h: Float): Float {
+        return if (showControls && settings.controlLayout == ControlLayoutMode.RAISED_STAGE) {
+            h * 0.77f
+        } else {
+            h
+        }
+    }
+
     private fun recomputeControlRects(w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val scale = settings.buttonScale
+        val mode = settings.controlLayout
         lastLayoutScale = scale
+        lastLayoutMode = mode
 
-        val marginX = (18f * density).coerceAtLeast(w * 0.025f)
-        val marginBottom = (16f * density).coerceAtLeast(h * 0.035f)
+        val marginX = (14f * density).coerceAtLeast(w * 0.02f)
+        val marginBottom = if (mode == ControlLayoutMode.RAISED_STAGE) (8f * density) else (14f * density)
         val bottomY = h - marginBottom
 
-        // Large, big-finger-friendly D-Pad (92dp x 86dp baseline on phones, capped cleanly on large tablets)
-        val dpadW = (92f * density * scale).coerceIn(w * 0.125f, min(w * 0.21f, 138f * density * scale))
-        val dpadH = (86f * density * scale).coerceIn(h * 0.22f, min(h * 0.36f, 124f * density * scale))
+        val maxCtrlH = if (mode == ControlLayoutMode.RAISED_STAGE) {
+            (h * 0.23f * scale).coerceAtMost(h * 0.28f)
+        } else {
+            min(h * 0.32f, 118f * density * scale)
+        }
+
+        // Large, big-finger-friendly D-Pad tucked neatly at the bottom
+        val dpadW = (88f * density * scale).coerceIn(w * 0.12f, min(w * 0.20f, 134f * density * scale))
+        val dpadH = (78f * density * scale).coerceIn(h * 0.17f, maxCtrlH)
         val dpadGap = 10f * density
         leftBtn.set(marginX, bottomY - dpadH, marginX + dpadW, bottomY)
         rightBtn.set(leftBtn.right + dpadGap, bottomY - dpadH, leftBtn.right + dpadGap + dpadW, bottomY)
         dpadSplitX = (leftBtn.right + rightBtn.left) * 0.5f
 
-        // Spacious Analog Joystick (76dp radius = 152dp diameter on phones)
-        analogRadius = (76f * density * scale).coerceIn(h * 0.18f, min(h * 0.30f, 112f * density * scale))
-        analogCenterX = marginX + analogRadius * 1.12f
-        analogCenterY = bottomY - analogRadius * 0.96f
+        // Spacious Analog Joystick
+        analogRadius = (66f * density * scale).coerceIn(h * 0.14f, maxCtrlH * 0.62f)
+        analogCenterX = marginX + analogRadius * 1.2f
+        analogCenterY = bottomY - analogRadius * 0.85f
         analogKnobX = analogCenterX
         analogKnobY = analogCenterY
 
         // Large, chunky right-side arcade buttons: JUMP (A) and RUN/FIRE (B)
-        val btnSize = (84f * density * scale).coerceIn(h * 0.21f, min(h * 0.34f, 122f * density * scale))
+        val btnSize = (78f * density * scale).coerceIn(h * 0.17f, maxCtrlH)
         val btnGap = 16f * density
         jumpBtn.set(
             w - marginX - btnSize,
-            bottomY - btnSize * 1.12f,
+            bottomY - btnSize,
             w - marginX,
-            bottomY - btnSize * 0.12f
+            bottomY
         )
         runBtn.set(
             jumpBtn.left - btnGap - btnSize,
             bottomY - btnSize * 0.94f,
             jumpBtn.left - btnGap,
-            bottomY + btnSize * 0.06f
+            bottomY + btnSize * 0.02f
         )
 
         // Comfortable top-right Pause button
-        val pSize = (50f * density).coerceIn(h * 0.11f, 72f * density)
-        pauseBtn.set(w - marginX - pSize, 12f * density, w - marginX, 12f * density + pSize)
+        val pSize = (46f * density).coerceIn(h * 0.10f, 66f * density)
+        pauseBtn.set(w - marginX - pSize, 10f * density, w - marginX, 10f * density + pSize)
     }
 
     private fun gameLoop() {
@@ -263,7 +281,8 @@ class GameSurfaceView @JvmOverloads constructor(
 
     private fun computeViewportTilesWidth(w: Float, h: Float): Float {
         if (w <= 0f || h <= 0f) return 22f
-        val tilePx = h / LevelLibrary.LEVEL_HEIGHT.toFloat()
+        val worldH = computeWorldHeight(h)
+        val tilePx = worldH / LevelLibrary.LEVEL_HEIGHT.toFloat()
         return (w / tilePx).coerceAtLeast(14f)
     }
 
@@ -279,17 +298,22 @@ class GameSurfaceView @JvmOverloads constructor(
         val w = canvas.width.toFloat()
         val h = canvas.height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (leftBtn.isEmpty || lastLayoutScale != settings.buttonScale) {
+        if (leftBtn.isEmpty || lastLayoutScale != settings.buttonScale || lastLayoutMode != settings.controlLayout) {
             recomputeControlRects(w, h)
         }
 
-        val tilePx = h / LevelLibrary.LEVEL_HEIGHT.toFloat()
+        val worldH = computeWorldHeight(h)
+        val tilePx = worldH / LevelLibrary.LEVEL_HEIGHT.toFloat()
         val camPx = engine.cameraX * tilePx
         val theme = engine.level.theme
         val animFrame = (engine.animClock * 7f).toInt()
 
+        // Clip playable world cleanly above the bottom deck when Raised Stage is active
+        canvas.save()
+        canvas.clipRect(0f, 0f, w, worldH)
+
         // 1. Parallax 16-bit Background
-        drawParallaxBackground(canvas, w, h, tilePx, theme)
+        drawParallaxBackground(canvas, w, worldH, tilePx, theme)
 
         // 2. Tilemap
         val startCol = max(0, kotlin.math.floor(engine.cameraX).toInt() - 1)
@@ -463,18 +487,67 @@ class GameSurfaceView @JvmOverloads constructor(
         }
         hudPaint.color = Color.WHITE
 
-        // 9. Optional CRT Retro Scanlines
+        // 9. Optional CRT Retro Scanlines (over world viewport)
         if (settings.crtScanlines) {
             var y = 0f
-            while (y < h) {
+            while (y < worldH) {
                 canvas.drawLine(0f, y, w, y, scanlinePaint)
                 y += 6f
             }
         }
 
+        // End playable world clip
+        canvas.restore()
+
+        // 9b. Sleek Neon Arcade Control Deck (Raised Stage mode keeps buttons completely below the player!)
+        if (worldH < h - 1f) {
+            bgPaint.shader = LinearGradient(
+                0f, worldH, 0f, h,
+                Color.parseColor("#0B0F24"),
+                Color.parseColor("#161D3A"),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, worldH, w, h, bgPaint)
+            bgPaint.shader = null
+
+            // Glowing horizon neon rail
+            shapePaint.color = engine.character.hairColor
+            canvas.drawRect(0f, worldH, w, worldH + 4f, shapePaint)
+            shapePaint.color = Color.argb(70, 255, 77, 141)
+            canvas.drawRect(0f, worldH + 4f, w, worldH + 8f, shapePaint)
+
+            // Center mini equalizer + character perk badge in open center of deck
+            val deckH = h - worldH
+            val eqCount = 12
+            val eqAreaW = (runBtn.left - rightBtn.right).coerceAtLeast(0f) * 0.65f
+            if (eqAreaW > 80f) {
+                val eqStartX = (rightBtn.right + runBtn.left) * 0.5f - eqAreaW * 0.5f
+                val barW = (eqAreaW / eqCount) * 0.62f
+                val step = eqAreaW / eqCount
+                for (i in 0 until eqCount) {
+                    val pulse = abs(sin(engine.animClock * 6.0 + i * 0.7)).toFloat()
+                    val bh = deckH * (0.12f + pulse * 0.34f)
+                    val bx = eqStartX + i * step
+                    shapePaint.color = if (i % 2 == 0) Color.argb(85, 57, 197, 187) else Color.argb(85, 255, 77, 141)
+                    canvas.drawRect(bx, h - bh - 6f, bx + barW, h - 6f, shapePaint)
+                }
+                hudPaint.textAlign = Paint.Align.CENTER
+                hudPaint.textSize = (deckH * 0.19f).coerceIn(18f, 28f)
+                hudPaint.color = Color.argb(185, 226, 232, 240)
+                canvas.drawText(
+                    "★ ${engine.character.abilityName.uppercase()} ★",
+                    (rightBtn.right + runBtn.left) * 0.5f,
+                    worldH + deckH * 0.36f,
+                    hudPaint
+                )
+                hudPaint.textAlign = Paint.Align.LEFT
+                hudPaint.color = Color.WHITE
+            }
+        }
+
         // 10. HUD & Responsive Multi-Touch Controls (hidden on Title attract background)
         if (showControls) {
-            drawHud(canvas, w, h, tilePx)
+            drawHud(canvas, w, worldH, tilePx)
             drawTouchControls(canvas)
         }
     }
@@ -613,53 +686,72 @@ class GameSurfaceView @JvmOverloads constructor(
     }
 
     private fun drawTouchControls(canvas: Canvas) {
-        val alphaInt = (settings.buttonOpacity * 255).toInt().coerceIn(60, 245)
+        val baseOpacity = settings.buttonOpacity
+        val isRaised = settings.controlLayout == ControlLayoutMode.RAISED_STAGE
+        val fillAlpha = ((if (isRaised) baseOpacity * 0.85f else baseOpacity * 0.52f) * 255).toInt().coerceIn(32, 220)
+        val strokeAlpha = ((baseOpacity + 0.35f).coerceAtMost(0.95f) * 255).toInt().coerceIn(110, 245)
 
-        fun drawButton(rect: RectF, label: String, pressed: Boolean, accent: Int) {
+        fun drawButton(rect: RectF, label: String, pressed: Boolean, accent: Int, circular: Boolean = false) {
             shapePaint.style = Paint.Style.FILL
-            shapePaint.color = if (pressed) accent else Color.parseColor("#182038")
-            shapePaint.alpha = if (pressed) min(255, alphaInt + 45) else alphaInt
-            val rad = min(rect.width(), rect.height()) * 0.28f
+            shapePaint.color = if (pressed) accent else Color.parseColor("#131B36")
+            shapePaint.alpha = if (pressed) min(240, fillAlpha + 85) else fillAlpha
+            val rad = if (circular) min(rect.width(), rect.height()) * 0.5f else min(rect.width(), rect.height()) * 0.28f
             canvas.drawRoundRect(rect, rad, rad, shapePaint)
 
+            // Subtle top glass highlight
+            shapePaint.color = Color.WHITE
+            shapePaint.alpha = if (pressed) 55 else 24
+            canvas.drawRoundRect(
+                rect.left + 6f,
+                rect.top + 5f,
+                rect.right - 6f,
+                rect.top + rect.height() * 0.42f,
+                rad * 0.7f,
+                rad * 0.7f,
+                shapePaint
+            )
+
+            // Crisp glowing neon rim
             shapePaint.style = Paint.Style.STROKE
-            shapePaint.strokeWidth = 4f
-            shapePaint.color = accent
-            shapePaint.alpha = min(255, alphaInt + 40)
+            shapePaint.strokeWidth = if (pressed) 5f else 3.5f
+            shapePaint.color = if (pressed) Color.WHITE else accent
+            shapePaint.alpha = strokeAlpha
             canvas.drawRoundRect(rect, rad, rad, shapePaint)
             shapePaint.style = Paint.Style.FILL
             shapePaint.alpha = 255
 
             hudPaint.color = Color.WHITE
-            hudPaint.textSize = rect.height() * 0.36f
+            hudPaint.alpha = strokeAlpha
+            hudPaint.textSize = rect.height() * (if (label.length <= 2) 0.42f else 0.27f)
             hudPaint.textAlign = Paint.Align.CENTER
             canvas.drawText(label, rect.centerX(), rect.centerY() + hudPaint.textSize * 0.35f, hudPaint)
             hudPaint.textAlign = Paint.Align.LEFT
+            hudPaint.alpha = 255
         }
 
         if (settings.controlStyle == ControlStyle.DPAD) {
             drawButton(leftBtn, "◀", combinedInput.left, engine.character.hairColor)
             drawButton(rightBtn, "▶", combinedInput.right, engine.character.hairColor)
         } else {
-            // Analog Joystick base + knob
-            shapePaint.color = Color.parseColor("#182038")
-            shapePaint.alpha = alphaInt
+            shapePaint.color = Color.parseColor("#131B36")
+            shapePaint.alpha = fillAlpha
             canvas.drawCircle(analogCenterX, analogCenterY, analogRadius, shapePaint)
             shapePaint.style = Paint.Style.STROKE
-            shapePaint.strokeWidth = 4f
+            shapePaint.strokeWidth = 3.5f
             shapePaint.color = engine.character.hairColor
+            shapePaint.alpha = strokeAlpha
             canvas.drawCircle(analogCenterX, analogCenterY, analogRadius, shapePaint)
             shapePaint.style = Paint.Style.FILL
             shapePaint.color = engine.character.hairColor
-            shapePaint.alpha = min(255, alphaInt + 40)
-            canvas.drawCircle(analogKnobX, analogKnobY, analogRadius * 0.42f, shapePaint)
+            shapePaint.alpha = strokeAlpha
+            canvas.drawCircle(analogKnobX, analogKnobY, analogRadius * 0.40f, shapePaint)
             shapePaint.alpha = 255
         }
 
         val runLabel = if (engine.player.power == PowerState.DIVA_FIRE) "FIRE" else "RUN"
-        drawButton(runBtn, runLabel, combinedInput.runOrFire, Color.parseColor("#FF4D8D"))
-        drawButton(jumpBtn, "JUMP", combinedInput.jump, Color.parseColor("#39C5BB"))
-        drawButton(pauseBtn, "II", false, Color.parseColor("#FFD54F"))
+        drawButton(runBtn, runLabel, combinedInput.runOrFire, Color.parseColor("#FF4D8D"), circular = true)
+        drawButton(jumpBtn, "JUMP", combinedInput.jump, Color.parseColor("#39C5BB"), circular = true)
+        drawButton(pauseBtn, "II", false, Color.parseColor("#FFD54F"), circular = false)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

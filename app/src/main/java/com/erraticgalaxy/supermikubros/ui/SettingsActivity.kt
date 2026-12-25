@@ -119,8 +119,8 @@ class SettingsActivity : AppCompatActivity() {
         controlsCard.addView(styleBtn)
 
         controlsCard.addView(
-            buildSlider("Touch Button Size", ((settings.buttonScale - 0.75f) / 0.60f * 100).toInt(), 100) { pct ->
-                settings.buttonScale = 0.75f + (pct / 100f) * 0.60f
+            buildSlider("Touch Button Size", ((settings.buttonScale - 0.75f) / 0.75f * 100).toInt(), 100) { pct ->
+                settings.buttonScale = 0.75f + (pct / 100f) * 0.75f
             }
         )
         controlsCard.addView(

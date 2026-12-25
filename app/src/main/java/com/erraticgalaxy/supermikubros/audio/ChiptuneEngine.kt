@@ -5,6 +5,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -12,12 +14,13 @@ enum class MusicTrack {
     NONE,
     SPLASH,
     TITLE,
-    OVERWORLD,
-    UNDERGROUND,
-    CASTLE,
-    STAR_POWER,
-    VICTORY,
-    GAME_OVER
+    OVERWORLD,      // World 1-1: Miku Leek-Spin Polka (Ievan Polkka 16-bit synth!)
+    UNDERGROUND,    // World 1-2: Cyber-Diva Electro-Club (Vocaloid house/synthwave)
+    SKY_SYNTH,      // World 1-3: Starlight Vocaloid J-Pop Anthem (IV-V-iii-vi soaring synth)
+    CASTLE,         // World 1-4: Dark Diva Symphonic Synth-Rock Boss Theme
+    STAR_POWER,     // Hyper-BPM Miku Encore Fever Rush!
+    VICTORY,        // Idol Concert Stage Clear Fanfare
+    GAME_OVER       // Retro Synth Power-Down Jingle
 }
 
 enum class SfxType {
@@ -40,9 +43,13 @@ enum class SfxType {
 }
 
 /**
- * Real-time 16-bit retro Chiptune Synthesizer using Android AudioTrack.
- * Generates multi-voice square/pulse lead, harmony, triangle bass, and noise percussion
- * plus instant low-latency sound effects with zero external audio asset bloat.
+ * Real-time 16-bit Vocaloid-inspired Chiptune Synthesizer using Android AudioTrack.
+ * Features 4-channel synthesis:
+ *   1) Expressive Lead Synth (pulse wave with subtle Vocaloid vibrato)
+ *   2) Sparkling Arpeggio / Harmony Synth
+ *   3) Punchy Triangle/Saw Bassline
+ *   4) Electronic 16-bit Drums (Kick, Snare, Hi-Hat)
+ * Plus instant low-latency sound effects.
  */
 object ChiptuneEngine {
 
@@ -69,139 +76,243 @@ object ChiptuneEngine {
     private val sfxQueue = ConcurrentLinkedQueue<ActiveSfx>()
     private val activeSfx = mutableListOf<ActiveSfx>()
 
-    // MIDI note -> frequency helper
     private fun midiToFreq(midi: Int): Double {
         if (midi <= 0) return 0.0
         return 440.0 * Math.pow(2.0, (midi - 69) / 12.0)
     }
 
-    // Track step definition: (leadMidi, bassMidi, drum: 0=none,1=kick,2=snare,3=hihat)
     private data class SongPattern(
         val stepDurationSec: Float,
         val loop: Boolean,
         val lead: IntArray,
+        val arp: IntArray,
         val bass: IntArray,
-        val drums: IntArray
+        val drums: IntArray // 0=none, 1=kick, 2=snare, 3=hihat, 4=kick+hat
     )
 
+    // Note reference: C4=60, D4=62, E4=64, F4=65, F#4=66, G4=67, G#4=68, A4=69, Bb4=70, B4=71
+    // C5=72, C#5=73, D5=74, Eb5=75, E5=76, F5=77, F#5=78, G5=79, G#5=80, A5=81, B5=83, C6=84
     private val songs: Map<MusicTrack, SongPattern> = mapOf(
+
+        // Bright Vocaloid boot chime ("Mi-ku! Mi-ku!")
         MusicTrack.SPLASH to SongPattern(
-            stepDurationSec = 0.11f,
+            stepDurationSec = 0.105f,
             loop = false,
-            lead = intArrayOf(76, 79, 84, 88, 0, 84, 88, 91, 91, 91, 0, 0),
-            bass = intArrayOf(48, 52, 55, 60, 0, 55, 60, 64, 64, 60, 0, 0),
-            drums = intArrayOf(1, 0, 3, 2, 0, 1, 3, 2, 0, 0, 0, 0)
+            lead = intArrayOf(76, 79, 83, 88, 0, 86, 83, 88, 91, 91, 0, 0),
+            arp  = intArrayOf(64, 67, 71, 76, 0, 74, 71, 76, 79, 79, 0, 0),
+            bass = intArrayOf(48, 52, 55, 60, 0, 55, 59, 60, 64, 60, 0, 0),
+            drums = intArrayOf(1, 3, 2, 3, 0, 1, 3, 2, 4, 0, 0, 0)
         ),
+
+        // TITLE: Upbeat High-BPM Vocaloid Concert Pop Anthem (E minor / G major J-pop idol vibe)
         MusicTrack.TITLE to SongPattern(
-            // Bright upbeat Vocaloid-pop 16-bit anthem
-            stepDurationSec = 0.135f,
-            loop = true,
-            lead = intArrayOf(
-                76, 79, 81, 83, 84, 0, 83, 81, 79, 0, 76, 79, 81, 0, 79, 0,
-                74, 77, 79, 81, 83, 0, 81, 79, 77, 0, 74, 76, 79, 0, 76, 0,
-                84, 84, 83, 81, 79, 0, 76, 79, 81, 83, 84, 86, 88, 0, 86, 84,
-                83, 0, 81, 79, 81, 83, 84, 0, 79, 0, 76, 0, 72, 0, 0, 0
-            ),
-            bass = intArrayOf(
-                48, 0, 60, 0, 48, 0, 60, 0, 45, 0, 57, 0, 45, 0, 57, 0,
-                41, 0, 53, 0, 41, 0, 53, 0, 43, 0, 55, 0, 43, 0, 55, 0,
-                48, 0, 60, 0, 52, 0, 64, 0, 45, 0, 57, 0, 48, 0, 60, 0,
-                43, 0, 55, 0, 43, 0, 55, 0, 48, 0, 55, 0, 48, 0, 0, 0
-            ),
-            drums = intArrayOf(
-                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 1, 2, 3,
-                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 2,
-                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 1, 2, 3,
-                1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 2, 1, 0, 3, 0
-            )
-        ),
-        MusicTrack.OVERWORLD to SongPattern(
-            // Bouncy Mario-style joyful platformer theme
-            stepDurationSec = 0.13f,
-            loop = true,
-            lead = intArrayOf(
-                76, 76, 0, 76, 0, 72, 76, 0, 79, 0, 0, 0, 67, 0, 0, 0,
-                72, 0, 0, 67, 0, 0, 64, 0, 0, 69, 0, 71, 0, 70, 69, 0,
-                67, 76, 79, 81, 0, 77, 79, 0, 76, 0, 72, 74, 71, 0, 0, 0,
-                72, 74, 76, 79, 81, 0, 79, 76, 74, 0, 76, 74, 72, 0, 0, 0
-            ),
-            bass = intArrayOf(
-                48, 0, 55, 0, 48, 0, 55, 0, 43, 0, 55, 0, 43, 0, 50, 0,
-                48, 0, 52, 0, 43, 0, 47, 0, 45, 0, 52, 0, 41, 0, 48, 0,
-                43, 0, 50, 0, 41, 0, 48, 0, 48, 0, 52, 0, 43, 0, 50, 0,
-                48, 0, 55, 0, 41, 0, 48, 0, 43, 0, 50, 0, 48, 0, 55, 0
-            ),
-            drums = intArrayOf(
-                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 3,
-                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 0,
-                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 3, 2, 0,
-                1, 0, 3, 0, 2, 0, 3, 0, 1, 3, 2, 3, 1, 0, 0, 0
-            )
-        ),
-        MusicTrack.UNDERGROUND to SongPattern(
-            // Funky minor synth-club cavern groove
-            stepDurationSec = 0.14f,
-            loop = true,
-            lead = intArrayOf(
-                60, 72, 57, 69, 58, 70, 0, 0, 60, 72, 57, 69, 58, 70, 0, 0,
-                63, 75, 62, 74, 60, 72, 0, 0, 67, 0, 65, 0, 63, 62, 60, 0
-            ),
-            bass = intArrayOf(
-                36, 48, 33, 45, 34, 46, 0, 34, 36, 48, 33, 45, 34, 46, 0, 34,
-                39, 51, 38, 50, 36, 48, 0, 36, 43, 0, 41, 0, 39, 38, 36, 0
-            ),
-            drums = intArrayOf(
-                1, 3, 0, 3, 2, 3, 1, 3, 1, 3, 0, 3, 2, 3, 1, 2,
-                1, 3, 0, 3, 2, 3, 1, 3, 1, 3, 2, 3, 1, 2, 1, 0
-            )
-        ),
-        MusicTrack.CASTLE to SongPattern(
-            // Dramatic retro fortress boss march
             stepDurationSec = 0.115f,
             loop = true,
             lead = intArrayOf(
-                64, 65, 64, 63, 64, 67, 64, 0, 64, 65, 64, 63, 64, 71, 70, 0,
-                69, 71, 72, 71, 69, 67, 65, 64, 63, 64, 67, 71, 76, 0, 75, 0
+                // Catchy Vocaloid synth-pop hook (IV - V - iii - vi in G major)
+                76, 79, 83, 86, 84, 0, 83, 79, 81, 0, 79, 76, 74, 0, 76, 79,
+                83, 83, 84, 83, 81, 0, 79, 76, 79, 0, 81, 83, 86, 0, 0, 0,
+                88, 86, 84, 83, 84, 0, 83, 81, 79, 76, 79, 83, 81, 0, 79, 0,
+                76, 79, 81, 83, 86, 84, 83, 81, 79, 0, 76, 0, 79, 0, 0, 0
+            ),
+            arp = intArrayOf(
+                60, 64, 67, 72, 60, 64, 67, 72, 62, 66, 69, 74, 62, 66, 69, 74,
+                59, 62, 66, 71, 59, 62, 66, 71, 64, 67, 71, 76, 64, 67, 71, 76,
+                60, 64, 67, 72, 62, 66, 69, 74, 64, 67, 71, 76, 59, 62, 66, 71,
+                60, 64, 67, 72, 62, 66, 69, 74, 67, 71, 74, 79, 67, 0, 71, 0
             ),
             bass = intArrayOf(
-                40, 40, 43, 40, 47, 40, 46, 40, 40, 40, 43, 40, 47, 40, 46, 40,
-                45, 45, 48, 45, 43, 43, 41, 41, 39, 39, 43, 47, 40, 0, 39, 0
+                48, 0, 60, 48, 48, 0, 60, 48, 50, 0, 62, 50, 50, 0, 62, 50,
+                47, 0, 59, 47, 47, 0, 59, 47, 52, 0, 64, 52, 52, 50, 47, 45,
+                48, 0, 60, 48, 50, 0, 62, 50, 52, 0, 64, 52, 47, 0, 59, 47,
+                48, 0, 60, 48, 50, 0, 62, 50, 43, 0, 55, 43, 43, 0, 50, 0
             ),
             drums = intArrayOf(
-                1, 3, 1, 3, 2, 3, 1, 3, 1, 3, 1, 3, 2, 2, 1, 3,
-                1, 3, 1, 3, 2, 3, 1, 3, 1, 2, 1, 2, 1, 2, 2, 2
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 1, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 1, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 2, 4, 0, 2, 0
             )
         ),
-        MusicTrack.STAR_POWER to SongPattern(
-            // High-speed rainbow invincibility rush!
-            stepDurationSec = 0.095f,
+
+        // WORLD 1-1 OVERWORLD: Iconic Miku Leek-Spin Polka! (Traditional Ievan Polkka in F# minor, 16-bit synth!)
+        MusicTrack.OVERWORLD to SongPattern(
+            stepDurationSec = 0.118f,
             loop = true,
             lead = intArrayOf(
-                84, 84, 84, 0, 84, 0, 84, 84, 83, 83, 83, 0, 83, 0, 83, 83,
-                81, 81, 81, 0, 81, 0, 81, 83, 84, 86, 88, 86, 84, 83, 81, 79
+                // Part A: Classic bouncy Miku leek-spin folk melody (F#m -> E -> F#m)
+                73, 73, 73, 74, 73, 71, 69, 69, 69, 73, 76, 76, 74, 73, 71, 0,
+                71, 71, 71, 73, 71, 69, 68, 68, 68, 71, 74, 74, 73, 71, 69, 0,
+                73, 73, 73, 74, 73, 71, 69, 69, 69, 73, 76, 76, 78, 76, 74, 71,
+                74, 74, 73, 71, 69, 71, 73, 76, 74, 71, 69, 68, 66, 0, 66, 0,
+                // Part B: High soaring polka chorus!
+                78, 0, 78, 76, 74, 71, 73, 73, 73, 74, 73, 71, 69, 73, 76, 0,
+                76, 0, 76, 74, 73, 71, 74, 74, 74, 76, 74, 73, 71, 68, 71, 0,
+                78, 0, 78, 76, 74, 71, 73, 73, 73, 74, 73, 71, 69, 73, 76, 78,
+                81, 78, 76, 74, 73, 71, 74, 73, 71, 68, 66, 0, 66, 0, 0, 0
+            ),
+            arp = intArrayOf(
+                66, 69, 73, 69, 66, 69, 73, 69, 66, 69, 73, 69, 64, 68, 71, 68,
+                64, 68, 71, 68, 64, 68, 71, 68, 64, 68, 71, 68, 66, 69, 73, 69,
+                66, 69, 73, 69, 66, 69, 73, 69, 69, 73, 76, 73, 64, 68, 71, 68,
+                62, 66, 69, 66, 64, 68, 71, 68, 64, 68, 71, 68, 66, 69, 73, 69,
+                66, 69, 73, 69, 62, 66, 71, 66, 66, 69, 73, 69, 69, 73, 76, 73,
+                64, 68, 71, 68, 64, 68, 71, 68, 62, 66, 71, 66, 64, 68, 71, 68,
+                66, 69, 73, 69, 62, 66, 71, 66, 66, 69, 73, 69, 69, 73, 76, 73,
+                62, 66, 69, 66, 64, 68, 71, 68, 66, 69, 73, 69, 66, 0, 73, 0
+            ),
+            bass = intArrayOf(
+                42, 0, 49, 0, 42, 0, 49, 0, 42, 0, 49, 0, 40, 0, 47, 0,
+                40, 0, 47, 0, 40, 0, 47, 0, 40, 0, 47, 0, 42, 0, 49, 0,
+                42, 0, 49, 0, 42, 0, 49, 0, 45, 0, 52, 0, 47, 0, 40, 0,
+                47, 0, 40, 0, 42, 0, 45, 0, 47, 0, 40, 0, 42, 0, 49, 0,
+                42, 0, 49, 0, 47, 0, 42, 0, 42, 0, 49, 0, 45, 0, 52, 0,
+                40, 0, 47, 0, 40, 0, 47, 0, 47, 0, 40, 0, 40, 0, 47, 0,
+                42, 0, 49, 0, 47, 0, 42, 0, 42, 0, 49, 0, 45, 0, 52, 0,
+                47, 0, 42, 0, 40, 0, 47, 0, 42, 0, 49, 0, 42, 0, 42, 0
+            ),
+            drums = intArrayOf(
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 2,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 3,
+                4, 3, 2, 3, 1, 3, 2, 3, 4, 3, 2, 3, 1, 3, 2, 3,
+                4, 3, 2, 3, 1, 3, 2, 3, 4, 3, 2, 3, 1, 2, 2, 3,
+                4, 3, 2, 3, 1, 3, 2, 3, 4, 3, 2, 3, 1, 3, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 2, 4, 0, 2, 0
+            )
+        ),
+
+        // WORLD 1-2 UNDERGROUND: Cyber-Diva Electro-Club (135 BPM Vocaloid Future-Bass / House!)
+        MusicTrack.UNDERGROUND to SongPattern(
+            stepDurationSec = 0.112f,
+            loop = true,
+            lead = intArrayOf(
+                72, 0, 75, 79, 0, 77, 75, 72, 74, 0, 70, 74, 75, 0, 72, 0,
+                79, 0, 82, 84, 0, 82, 79, 77, 75, 77, 79, 75, 74, 0, 0, 0,
+                84, 84, 82, 79, 77, 0, 75, 77, 79, 0, 75, 72, 70, 0, 72, 74,
+                75, 77, 79, 82, 84, 0, 82, 79, 77, 0, 75, 74, 72, 0, 0, 0
+            ),
+            arp = intArrayOf(
+                60, 63, 67, 72, 60, 63, 67, 72, 58, 62, 65, 70, 58, 62, 65, 70,
+                56, 60, 63, 68, 56, 60, 63, 68, 55, 58, 62, 67, 55, 58, 62, 67,
+                60, 63, 67, 72, 56, 60, 63, 68, 58, 62, 65, 70, 55, 58, 62, 67,
+                56, 60, 63, 68, 58, 62, 65, 70, 60, 63, 67, 72, 60, 67, 72, 0
+            ),
+            bass = intArrayOf(
+                36, 48, 36, 48, 36, 48, 36, 48, 34, 46, 34, 46, 34, 46, 34, 46,
+                32, 44, 32, 44, 32, 44, 32, 44, 31, 43, 31, 43, 31, 43, 34, 43,
+                36, 48, 36, 48, 32, 44, 32, 44, 34, 46, 34, 46, 31, 43, 31, 43,
+                32, 44, 32, 44, 34, 46, 34, 46, 36, 48, 36, 48, 36, 0, 43, 0
+            ),
+            drums = intArrayOf(
+                1, 3, 3, 3, 2, 3, 1, 3, 1, 3, 3, 3, 2, 3, 1, 3,
+                1, 3, 3, 3, 2, 3, 1, 3, 1, 3, 2, 3, 1, 2, 2, 3,
+                4, 3, 3, 3, 2, 3, 4, 3, 4, 3, 3, 3, 2, 3, 1, 3,
+                4, 3, 3, 3, 2, 3, 4, 3, 1, 2, 1, 2, 4, 3, 2, 0
+            )
+        ),
+
+        // WORLD 1-3 SKY SYNTHWAY: Dreamy High-Flying Vocaloid Idol Sky-Pop (Bright D Major / B Minor)
+        MusicTrack.SKY_SYNTH to SongPattern(
+            stepDurationSec = 0.115f,
+            loop = true,
+            lead = intArrayOf(
+                81, 83, 86, 0, 85, 83, 81, 78, 79, 81, 83, 0, 81, 78, 76, 0,
+                74, 76, 78, 81, 83, 0, 81, 79, 78, 0, 76, 74, 76, 0, 0, 0,
+                86, 86, 85, 83, 81, 0, 83, 85, 86, 0, 88, 86, 85, 83, 81, 0,
+                79, 81, 83, 86, 85, 83, 81, 78, 79, 78, 76, 74, 74, 0, 0, 0
+            ),
+            arp = intArrayOf(
+                62, 66, 69, 74, 62, 66, 69, 74, 59, 62, 66, 71, 59, 62, 66, 71,
+                55, 59, 62, 67, 57, 61, 64, 69, 62, 66, 69, 74, 57, 61, 64, 69,
+                55, 59, 62, 67, 57, 61, 64, 69, 59, 62, 66, 71, 61, 64, 69, 73,
+                55, 59, 62, 67, 57, 61, 64, 69, 62, 66, 69, 74, 62, 69, 74, 0
+            ),
+            bass = intArrayOf(
+                50, 0, 62, 50, 50, 0, 62, 50, 47, 0, 59, 47, 47, 0, 59, 47,
+                43, 0, 55, 43, 45, 0, 57, 45, 50, 0, 62, 50, 45, 0, 57, 45,
+                43, 0, 55, 43, 45, 0, 57, 45, 47, 0, 59, 47, 49, 0, 61, 49,
+                43, 0, 55, 43, 45, 0, 57, 45, 50, 0, 62, 50, 50, 0, 57, 0
+            ),
+            drums = intArrayOf(
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
+                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 1, 2, 3,
+                4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 1, 1, 2, 3,
+                4, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 2, 4, 0, 2, 0
+            )
+        ),
+
+        // WORLD 1-4 DIVA CASTLE: Dramatic High-BPM Vocaloid Symphonic Synth-Rock Boss Theme!
+        MusicTrack.CASTLE to SongPattern(
+            stepDurationSec = 0.098f,
+            loop = true,
+            lead = intArrayOf(
+                76, 76, 79, 76, 83, 0, 82, 79, 76, 79, 81, 83, 84, 0, 83, 0,
+                81, 81, 84, 81, 88, 0, 86, 84, 83, 81, 79, 78, 76, 0, 75, 0,
+                76, 79, 83, 88, 86, 84, 83, 81, 79, 81, 83, 86, 84, 83, 81, 79,
+                78, 79, 81, 83, 84, 83, 81, 78, 76, 0, 79, 0, 88, 0, 0, 0
+            ),
+            arp = intArrayOf(
+                64, 67, 71, 76, 64, 67, 71, 76, 60, 64, 67, 72, 62, 66, 69, 74,
+                57, 60, 64, 69, 57, 60, 64, 69, 59, 63, 66, 71, 59, 63, 66, 71,
+                64, 67, 71, 76, 60, 64, 67, 72, 62, 66, 69, 74, 59, 62, 66, 71,
+                57, 60, 64, 69, 59, 63, 66, 71, 64, 67, 71, 76, 64, 71, 76, 0
+            ),
+            bass = intArrayOf(
+                40, 40, 52, 40, 40, 40, 52, 40, 36, 36, 48, 36, 38, 38, 50, 38,
+                33, 33, 45, 33, 33, 33, 45, 33, 35, 35, 47, 35, 35, 47, 35, 39,
+                40, 40, 52, 40, 36, 36, 48, 36, 38, 38, 50, 38, 35, 35, 47, 35,
+                33, 33, 45, 33, 35, 35, 47, 35, 40, 40, 47, 40, 40, 0, 52, 0
+            ),
+            drums = intArrayOf(
+                1, 1, 2, 3, 1, 1, 2, 3, 1, 1, 2, 3, 1, 2, 2, 3,
+                1, 1, 2, 3, 1, 1, 2, 3, 1, 1, 2, 2, 1, 2, 1, 2,
+                4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 1, 2, 2, 3,
+                4, 1, 2, 3, 1, 2, 2, 2, 4, 1, 2, 1, 4, 2, 2, 0
+            )
+        ),
+
+        // STAR POWER: Hyper-BPM Miku Encore Fever!
+        MusicTrack.STAR_POWER to SongPattern(
+            stepDurationSec = 0.082f,
+            loop = true,
+            lead = intArrayOf(
+                84, 86, 88, 91, 88, 86, 84, 88, 83, 84, 86, 89, 86, 84, 83, 86,
+                81, 83, 84, 88, 84, 83, 81, 84, 79, 81, 83, 86, 88, 86, 84, 83
+            ),
+            arp = intArrayOf(
+                72, 76, 79, 84, 72, 76, 79, 84, 71, 74, 79, 83, 71, 74, 79, 83,
+                69, 72, 76, 81, 69, 72, 76, 81, 67, 71, 74, 79, 67, 71, 74, 79
             ),
             bass = intArrayOf(
                 48, 60, 48, 60, 48, 60, 48, 60, 47, 59, 47, 59, 47, 59, 47, 59,
                 45, 57, 45, 57, 45, 57, 45, 57, 43, 55, 43, 55, 43, 55, 43, 55
             ),
             drums = intArrayOf(
-                1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
-                1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 2, 1, 2, 2, 2
+                4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3,
+                4, 3, 2, 3, 4, 3, 2, 3, 4, 2, 1, 2, 4, 2, 2, 2
             )
         ),
+
+        // VICTORY: Idol Concert Stage Clear Fanfare
         MusicTrack.VICTORY to SongPattern(
-            stepDurationSec = 0.11f,
+            stepDurationSec = 0.105f,
             loop = false,
-            lead = intArrayOf(67, 72, 76, 79, 84, 88, 91, 91, 0, 88, 91, 91, 91, 0, 96, 96),
-            bass = intArrayOf(48, 52, 55, 60, 64, 67, 72, 72, 0, 67, 72, 72, 72, 0, 60, 60),
-            drums = intArrayOf(1, 3, 2, 3, 1, 3, 2, 0, 0, 1, 2, 0, 0, 0, 1, 2)
+            lead = intArrayOf(72, 76, 79, 84, 86, 88, 91, 91, 0, 88, 91, 93, 96, 96, 96, 0),
+            arp  = intArrayOf(60, 64, 67, 72, 74, 76, 79, 79, 0, 76, 79, 81, 84, 84, 84, 0),
+            bass = intArrayOf(48, 52, 55, 60, 62, 64, 67, 67, 0, 64, 67, 69, 72, 60, 60, 0),
+            drums = intArrayOf(1, 3, 2, 3, 1, 3, 2, 0, 0, 1, 2, 2, 4, 0, 2, 0)
         ),
+
+        // GAME OVER: Synth Power-Down Jingle
         MusicTrack.GAME_OVER to SongPattern(
-            stepDurationSec = 0.17f,
+            stepDurationSec = 0.155f,
             loop = false,
-            lead = intArrayOf(72, 0, 67, 0, 64, 0, 69, 71, 69, 68, 70, 68, 67, 65, 67, 0),
-            bass = intArrayOf(48, 0, 43, 0, 40, 0, 41, 0, 41, 44, 0, 44, 43, 0, 36, 0),
-            drums = intArrayOf(1, 0, 2, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 1, 0)
+            lead = intArrayOf(76, 74, 72, 0, 71, 69, 67, 0, 65, 64, 62, 60, 60, 0, 0, 0),
+            arp  = intArrayOf(64, 62, 60, 0, 59, 57, 55, 0, 53, 52, 50, 48, 48, 0, 0, 0),
+            bass = intArrayOf(48, 0, 43, 0, 45, 0, 40, 0, 41, 0, 43, 36, 36, 0, 0, 0),
+            drums = intArrayOf(1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 1, 0, 0, 0, 0)
         )
     )
 
@@ -292,8 +403,9 @@ object ChiptuneEngine {
 
         val buffer = ShortArray(CHUNK_SAMPLES)
         var leadPhase = 0.0
-        var harmPhase = 0.0
+        var arpPhase = 0.0
         var bassPhase = 0.0
+        var vibratoClock = 0.0
         var stepTimer = 0f
         var stepIdx = 0
         var songFinished = false
@@ -325,8 +437,9 @@ object ChiptuneEngine {
 
                 for (i in 0 until CHUNK_SAMPLES) {
                     var mix = 0.0
+                    vibratoClock += dt
 
-                    // --- Music Synthesis ---
+                    // --- 4-Channel Vocaloid Synth-Pop Music ---
                     if (song != null && !songFinished && mVol > 0.001f) {
                         stepTimer += dt
                         if (stepTimer >= song.stepDurationSec) {
@@ -342,42 +455,50 @@ object ChiptuneEngine {
                         }
 
                         if (!songFinished) {
-                            val noteEnv = (1.0 - (stepTimer / song.stepDurationSec) * 0.45).coerceIn(0.2, 1.0)
+                            val noteEnv = (1.0 - (stepTimer / song.stepDurationSec) * 0.42).coerceIn(0.25, 1.0)
                             val leadMidi = song.lead[stepIdx % song.lead.size]
+                            val arpMidi = song.arp[stepIdx % song.arp.size]
                             val bassMidi = song.bass[stepIdx % song.bass.size]
                             val drum = song.drums[stepIdx % song.drums.size]
 
+                            // 1) Expressive Vocaloid Lead Synth (25% pulse + subtle vibrato)
                             if (leadMidi > 0) {
-                                val f = midiToFreq(leadMidi)
+                                val vib = 1.0 + sin(vibratoClock * 2.0 * PI * 6.2) * 0.0055
+                                val f = midiToFreq(leadMidi) * vib
                                 leadPhase = (leadPhase + f / SAMPLE_RATE) % 1.0
-                                // 25% duty cycle retro pulse wave
-                                val pulse = if (leadPhase < 0.25) 1.0 else -1.0
-                                // Soft fifth/octave sparkle harmony
-                                harmPhase = (harmPhase + (f * 0.5) / SAMPLE_RATE) % 1.0
-                                val harm = if (harmPhase < 0.5) 0.28 else -0.28
-                                mix += (pulse * 0.55 + harm) * noteEnv * mVol
+                                val pulse = if (leadPhase < 0.28) 1.0 else -1.0
+                                mix += pulse * 0.50 * noteEnv * mVol
                             }
 
+                            // 2) Sparkling Synth-Pop Arpeggio Voice (12.5% bright chime pulse)
+                            if (arpMidi > 0) {
+                                val af = midiToFreq(arpMidi)
+                                arpPhase = (arpPhase + af / SAMPLE_RATE) % 1.0
+                                val sparkle = if (arpPhase < 0.18) 1.0 else -1.0
+                                val arpEnv = (1.0 - (stepTimer / song.stepDurationSec) * 0.72).coerceIn(0.1, 1.0)
+                                mix += sparkle * 0.24 * arpEnv * mVol
+                            }
+
+                            // 3) Punchy Electro-Pop Bass (Triangle + subtle saw bite)
                             if (bassMidi > 0) {
                                 val bf = midiToFreq(bassMidi)
                                 bassPhase = (bassPhase + bf / SAMPLE_RATE) % 1.0
-                                // Warm NES triangle bass wave
-                                val tri = 4.0 * kotlin.math.abs(bassPhase - 0.5) - 1.0
-                                mix += tri * 0.55 * mVol
+                                val tri = 4.0 * abs(bassPhase - 0.5) - 1.0
+                                val saw = 2.0 * bassPhase - 1.0
+                                mix += (tri * 0.75 + saw * 0.25) * 0.52 * mVol
                             }
 
+                            // 4) Electronic 16-bit Percussion
                             if (drum > 0) {
-                                when (drum) {
-                                    1 -> if (stepTimer < 0.055f) {
-                                        val kf = 140.0 - (stepTimer / 0.055f) * 95.0
-                                        mix += sin(2.0 * PI * kf * stepTimer) * (1.0 - stepTimer / 0.055) * 0.55 * mVol
-                                    }
-                                    2 -> if (stepTimer < 0.06f) {
-                                        mix += (Random.nextDouble() * 2.0 - 1.0) * (1.0 - stepTimer / 0.06) * 0.42 * mVol
-                                    }
-                                    3 -> if (stepTimer < 0.025f) {
-                                        mix += (Random.nextDouble() * 2.0 - 1.0) * (1.0 - stepTimer / 0.025) * 0.20 * mVol
-                                    }
+                                if ((drum == 1 || drum == 4) && stepTimer < 0.055f) {
+                                    val kf = 155.0 - (stepTimer / 0.055f) * 105.0
+                                    mix += sin(2.0 * PI * kf * stepTimer) * (1.0 - stepTimer / 0.055) * 0.55 * mVol
+                                }
+                                if (drum == 2 && stepTimer < 0.06f) {
+                                    mix += (Random.nextDouble() * 2.0 - 1.0) * (1.0 - stepTimer / 0.06) * 0.40 * mVol
+                                }
+                                if ((drum == 3 || drum == 4) && stepTimer < 0.024f) {
+                                    mix += (Random.nextDouble() * 2.0 - 1.0) * (1.0 - stepTimer / 0.024) * 0.18 * mVol
                                 }
                             }
                         }
@@ -406,7 +527,7 @@ object ChiptuneEngine {
         } catch (_: InterruptedException) {
             // Normal shutdown
         } catch (_: Throwable) {
-            // Safe audio teardown
+            // Safe teardown
         } finally {
             try {
                 track.stop()
@@ -421,78 +542,33 @@ object ChiptuneEngine {
         val p = (t / sfx.duration).coerceIn(0.0, 1.0)
         val env = 1.0 - p
         return when (sfx.type) {
-            SfxType.JUMP -> {
-                val freq = 240.0 + p * 460.0
-                square(freq * t) * env * 0.7
-            }
-            SfxType.DOUBLE_JUMP -> {
-                val freq = 380.0 + p * 640.0
-                square(freq * t) * env * 0.75
-            }
-            SfxType.COIN -> {
-                val freq = if (p < 0.35) 988.0 else 1318.5
-                square(freq * t) * (1.0 - p * 0.6) * 0.65
-            }
-            SfxType.BLOCK_BUMP -> {
-                val freq = 180.0 - p * 90.0
-                square(freq * t) * env * 0.75
-            }
-            SfxType.BRICK_BREAK -> {
-                val noise = (Random.nextDouble() * 2.0 - 1.0) * env
-                val crunch = square((160.0 - p * 110.0) * t) * env
-                (noise * 0.55 + crunch * 0.45) * 0.85
-            }
-            SfxType.POWERUP_SPAWN -> {
-                val freq = 330.0 + (p * 5).toInt() * 110.0
-                square(freq * t) * 0.65
-            }
+            SfxType.JUMP -> square((240.0 + p * 460.0) * t) * env * 0.7
+            SfxType.DOUBLE_JUMP -> square((380.0 + p * 640.0) * t) * env * 0.75
+            SfxType.COIN -> square((if (p < 0.35) 988.0 else 1318.5) * t) * (1.0 - p * 0.6) * 0.65
+            SfxType.BLOCK_BUMP -> square((180.0 - p * 90.0) * t) * env * 0.75
+            SfxType.BRICK_BREAK -> ((Random.nextDouble() * 2.0 - 1.0) * 0.55 + square((160.0 - p * 110.0) * t) * 0.45) * env * 0.85
+            SfxType.POWERUP_SPAWN -> square((330.0 + (p * 5).toInt() * 110.0) * t) * 0.65
             SfxType.POWERUP_COLLECT -> {
                 val notes = doubleArrayOf(523.25, 659.25, 783.99, 1046.5, 1318.5)
-                val freq = notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)]
-                square(freq * t) * (1.0 - p * 0.3) * 0.7
+                square(notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)] * t) * (1.0 - p * 0.3) * 0.7
             }
-            SfxType.STOMP -> {
-                val freq = 420.0 - p * 290.0
-                square(freq * t) * env * 0.8
-            }
-            SfxType.SHELL_KICK -> {
-                val freq = 520.0 - p * 220.0
-                square(freq * t) * env * 0.75
-            }
-            SfxType.PROJECTILE -> {
-                val freq = 880.0 - p * 460.0
-                square(freq * t) * env * 0.55
-            }
-            SfxType.DAMAGE -> {
-                val freq = 300.0 - p * 220.0 + sin(t * 70.0) * 30.0
-                square(freq * t) * env * 0.8
-            }
+            SfxType.STOMP -> square((420.0 - p * 290.0) * t) * env * 0.8
+            SfxType.SHELL_KICK -> square((520.0 - p * 220.0) * t) * env * 0.75
+            SfxType.PROJECTILE -> square((880.0 - p * 460.0) * t) * env * 0.55
+            SfxType.DAMAGE -> square((300.0 - p * 220.0 + sin(t * 70.0) * 30.0) * t) * env * 0.8
             SfxType.ONE_UP -> {
                 val notes = doubleArrayOf(659.25, 783.99, 1318.5, 1046.5, 1174.66, 1567.98)
-                val freq = notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)]
-                square(freq * t) * 0.7
+                square(notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)] * t) * 0.7
             }
-            SfxType.FLAGPOLE -> {
-                val freq = 440.0 + p * 660.0
-                square(freq * t) * (1.0 - p * 0.25) * 0.7
-            }
-            SfxType.MENU_MOVE -> {
-                square(660.0 * t) * env * 0.45
-            }
-            SfxType.MENU_CONFIRM -> {
-                val freq = if (p < 0.45) 784.0 else 1046.5
-                square(freq * t) * env * 0.6
-            }
-            SfxType.BOSS_HIT -> {
-                val freq = 220.0 - p * 120.0
-                val noise = (Random.nextDouble() * 2.0 - 1.0) * 0.5
-                (square(freq * t) * 0.6 + noise) * env * 0.9
-            }
+            SfxType.FLAGPOLE -> square((440.0 + p * 660.0) * t) * (1.0 - p * 0.25) * 0.7
+            SfxType.MENU_MOVE -> square(660.0 * t) * env * 0.45
+            SfxType.MENU_CONFIRM -> square((if (p < 0.45) 784.0 else 1046.5) * t) * env * 0.6
+            SfxType.BOSS_HIT -> (square((220.0 - p * 120.0) * t) * 0.6 + (Random.nextDouble() * 2.0 - 1.0) * 0.5) * env * 0.9
         }
     }
 
     private fun square(cycles: Double): Double {
-        val frac = cycles - kotlin.math.floor(cycles)
+        val frac = cycles - floor(cycles)
         return if (frac < 0.5) 1.0 else -1.0
     }
 }

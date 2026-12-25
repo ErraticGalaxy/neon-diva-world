@@ -49,10 +49,10 @@ class SettingsManager(context: Context) {
         get() = ControlStyle.fromId(prefs.getString(KEY_CONTROL_STYLE, ControlStyle.DPAD.id))
         set(value) = prefs.edit().putString(KEY_CONTROL_STYLE, value.id).apply()
 
-    /** Multiplier 0.75f..1.35f so both phones and large tablets feel comfortable */
+    /** Multiplier 0.75f..1.50f so both phones and large tablets feel comfortable */
     var buttonScale: Float
-        get() = prefs.getFloat(KEY_BUTTON_SCALE, 1.0f).coerceIn(0.75f, 1.35f)
-        set(value) = prefs.edit().putFloat(KEY_BUTTON_SCALE, value.coerceIn(0.75f, 1.35f)).apply()
+        get() = prefs.getFloat(KEY_BUTTON_SCALE, 1.0f).coerceIn(0.75f, 1.50f)
+        set(value) = prefs.edit().putFloat(KEY_BUTTON_SCALE, value.coerceIn(0.75f, 1.50f)).apply()
 
     /** Touch button opacity 0.30f..0.95f */
     var buttonOpacity: Float

@@ -145,38 +145,59 @@ class GameSurfaceView @JvmOverloads constructor(
         renderThread = null
     }
 
+    private var lastLayoutScale = -1f
+    private var dpadSplitX = 0f
+
+    fun refreshControlLayout() {
+        if (width > 0 && height > 0) {
+            recomputeControlRects(width.toFloat(), height.toFloat())
+        }
+    }
+
     private fun recomputeControlRects(w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val scale = settings.buttonScale
-        val unit = min(w, h) * 0.145f * scale
-        val margin = min(w, h) * 0.045f
-        val bottomY = h - margin
+        lastLayoutScale = scale
 
-        // Left side: Classic D-Pad (Left / Right) OR Analog Joystick
-        val dpadW = unit * 1.12f
-        val dpadH = unit * 1.02f
-        leftBtn.set(margin, bottomY - dpadH, margin + dpadW, bottomY)
-        rightBtn.set(leftBtn.right + unit * 0.22f, bottomY - dpadH, leftBtn.right + unit * 0.22f + dpadW, bottomY)
+        val marginX = (18f * density).coerceAtLeast(w * 0.025f)
+        val marginBottom = (16f * density).coerceAtLeast(h * 0.035f)
+        val bottomY = h - marginBottom
 
-        analogRadius = unit * 1.05f
-        analogCenterX = margin + analogRadius * 1.15f
-        analogCenterY = bottomY - analogRadius * 0.95f
+        // Large, big-finger-friendly D-Pad (92dp x 86dp baseline on phones, capped cleanly on large tablets)
+        val dpadW = (92f * density * scale).coerceIn(w * 0.125f, min(w * 0.21f, 138f * density * scale))
+        val dpadH = (86f * density * scale).coerceIn(h * 0.22f, min(h * 0.36f, 124f * density * scale))
+        val dpadGap = 10f * density
+        leftBtn.set(marginX, bottomY - dpadH, marginX + dpadW, bottomY)
+        rightBtn.set(leftBtn.right + dpadGap, bottomY - dpadH, leftBtn.right + dpadGap + dpadW, bottomY)
+        dpadSplitX = (leftBtn.right + rightBtn.left) * 0.5f
+
+        // Spacious Analog Joystick (76dp radius = 152dp diameter on phones)
+        analogRadius = (76f * density * scale).coerceIn(h * 0.18f, min(h * 0.30f, 112f * density * scale))
+        analogCenterX = marginX + analogRadius * 1.12f
+        analogCenterY = bottomY - analogRadius * 0.96f
         analogKnobX = analogCenterX
         analogKnobY = analogCenterY
 
-        // Right side: A (Jump) and B (Run / Fire) staggered ergonomically like NES/SNES
-        val btnSize = unit * 1.15f
-        jumpBtn.set(w - margin - btnSize, bottomY - btnSize * 1.15f, w - margin, bottomY - btnSize * 0.15f)
+        // Large, chunky right-side arcade buttons: JUMP (A) and RUN/FIRE (B)
+        val btnSize = (84f * density * scale).coerceIn(h * 0.21f, min(h * 0.34f, 122f * density * scale))
+        val btnGap = 16f * density
+        jumpBtn.set(
+            w - marginX - btnSize,
+            bottomY - btnSize * 1.12f,
+            w - marginX,
+            bottomY - btnSize * 0.12f
+        )
         runBtn.set(
-            jumpBtn.left - btnSize * 1.18f,
-            bottomY - btnSize * 0.92f,
-            jumpBtn.left - btnSize * 0.18f,
-            bottomY + btnSize * 0.08f - margin * 0.1f
+            jumpBtn.left - btnGap - btnSize,
+            bottomY - btnSize * 0.94f,
+            jumpBtn.left - btnGap,
+            bottomY + btnSize * 0.06f
         )
 
-        // Top-right Pause button
-        val pSize = min(w, h) * 0.095f
-        pauseBtn.set(w - margin - pSize, margin * 0.65f, w - margin, margin * 0.65f + pSize)
+        // Comfortable top-right Pause button
+        val pSize = (50f * density).coerceIn(h * 0.11f, 72f * density)
+        pauseBtn.set(w - marginX - pSize, 12f * density, w - marginX, 12f * density + pSize)
     }
 
     private fun gameLoop() {
@@ -258,7 +279,9 @@ class GameSurfaceView @JvmOverloads constructor(
         val w = canvas.width.toFloat()
         val h = canvas.height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (leftBtn.isEmpty) recomputeControlRects(w, h)
+        if (leftBtn.isEmpty || lastLayoutScale != settings.buttonScale) {
+            recomputeControlRects(w, h)
+        }
 
         val tilePx = h / LevelLibrary.LEVEL_HEIGHT.toFloat()
         val camPx = engine.cameraX * tilePx
@@ -646,11 +669,15 @@ class GameSurfaceView @JvmOverloads constructor(
         val idx = event.actionIndex
         val pid = event.getPointerId(idx)
 
-        // Check Pause button tap
+        // Check Pause button tap (with generous forgiving dp padding)
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val pausePad = 16f * density
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             val px = event.getX(idx)
             val py = event.getY(idx)
-            if (pauseBtn.contains(px, py)) {
+            if (px >= pauseBtn.left - pausePad && px <= pauseBtn.right + pausePad &&
+                py >= pauseBtn.top - pausePad && py <= pauseBtn.bottom + pausePad
+            ) {
                 onPauseRequested?.invoke()
                 return true
             }
@@ -669,24 +696,29 @@ class GameSurfaceView @JvmOverloads constructor(
             -1
         }
 
+        val btnPad = 24f * density
+        val dpadTopZone = leftBtn.top - 36f * density
+        val dpadRightZone = rightBtn.right + 36f * density
+
         for (i in 0 until event.pointerCount) {
             if (i == skipIndex) continue
             val x = event.getX(i)
             val y = event.getY(i)
             val pId = event.getPointerId(i)
 
-            // Slightly generous hit padding for ergonomic thumb play on phones & tablets
-            val pad = 18f
             if (settings.controlStyle == ControlStyle.DPAD) {
-                if (x >= leftBtn.left - pad && x <= leftBtn.right + pad && y >= leftBtn.top - pad && y <= leftBtn.bottom + pad) {
-                    left = true
-                }
-                if (x >= rightBtn.left - pad && x <= rightBtn.right + pad && y >= rightBtn.top - pad && y <= rightBtn.bottom + pad) {
-                    right = true
+                // Seamless thumb-slide movement zone: no dead gap between Left and Right!
+                if (x <= dpadRightZone && y >= dpadTopZone) {
+                    if (x < dpadSplitX) {
+                        left = true
+                    } else {
+                        right = true
+                    }
                 }
             } else {
                 val dist = hypot((x - analogCenterX).toDouble(), (y - analogCenterY).toDouble()).toFloat()
-                if (pId == analogPointerId || (analogPointerId == -1 && dist <= analogRadius * 1.45f)) {
+                val inLeftHalf = x < width * 0.48f && y > height * 0.35f
+                if (pId == analogPointerId || (analogPointerId == -1 && (dist <= analogRadius * 1.65f || inLeftHalf))) {
                     analogPointerId = pId
                     analogActive = true
                     val dx = x - analogCenterX
@@ -695,14 +727,14 @@ class GameSurfaceView @JvmOverloads constructor(
                     val angle = kotlin.math.atan2(dy.toDouble(), dx.toDouble())
                     analogKnobX = analogCenterX + (cos(angle) * clamped).toFloat()
                     analogKnobY = analogCenterY + (sin(angle) * clamped).toFloat()
-                    touchInput.analogX = (dx / analogRadius).coerceIn(-1f, 1f)
+                    touchInput.analogX = (dx / (analogRadius * 0.75f)).coerceIn(-1f, 1f)
                 }
             }
 
-            if (x >= jumpBtn.left - pad && x <= jumpBtn.right + pad && y >= jumpBtn.top - pad && y <= jumpBtn.bottom + pad) {
+            if (x >= jumpBtn.left - btnPad && x <= jumpBtn.right + btnPad && y >= jumpBtn.top - btnPad && y <= jumpBtn.bottom + btnPad) {
                 jump = true
             }
-            if (x >= runBtn.left - pad && x <= runBtn.right + pad && y >= runBtn.top - pad && y <= runBtn.bottom + pad) {
+            if (x >= runBtn.left - btnPad && x <= runBtn.right + btnPad && y >= runBtn.top - btnPad && y <= runBtn.bottom + btnPad) {
                 run = true
             }
         }

@@ -450,7 +450,7 @@ object LevelLibrary {
             name = "Sky Synthway",
             subtitle = "Cloud Bridges & High Jumps",
             theme = LevelTheme.SKY_SYNTHWAY,
-            musicTrack = MusicTrack.OVERWORLD,
+            musicTrack = MusicTrack.SKY_SYNTH,
             width = w,
             height = LEVEL_HEIGHT,
             timeLimitSec = 400,

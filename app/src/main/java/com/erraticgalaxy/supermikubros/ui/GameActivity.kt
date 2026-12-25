@@ -265,6 +265,7 @@ class GameActivity : AppCompatActivity() {
         super.onResume()
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
+        gameView.refreshControlLayout()
         engine.character = settings.selectedCharacter
         if (overlayContainer.visibility != View.VISIBLE) {
             gameView.paused = false

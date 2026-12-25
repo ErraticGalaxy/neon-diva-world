@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="apk_updates_cache" path="updates/" />
     <external-files-path name="apk_updates_external" path="Download/" />
+    <files-path name="diva_artworks" path="diva_artworks/" />
 </paths>

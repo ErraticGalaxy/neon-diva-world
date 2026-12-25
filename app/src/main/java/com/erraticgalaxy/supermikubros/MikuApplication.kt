@@ -32,7 +32,7 @@ class MikuApplication : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity !is CrashActivity) {
-                    activity.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    applyKeepScreenAwake(activity)
                 }
             }
 
@@ -44,7 +44,7 @@ class MikuApplication : Application() {
 
             override fun onActivityResumed(activity: Activity) {
                 if (activity is CrashActivity) return
-                activity.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                applyKeepScreenAwake(activity)
                 syncAudioForegroundState()
             }
 
@@ -83,6 +83,15 @@ class MikuApplication : Application() {
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
             )
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyKeepScreenAwake(activity: Activity) {
+        val keep = com.erraticgalaxy.supermikubros.data.SettingsManager(activity).keepScreenAwake
+        if (keep) {
+            activity.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            activity.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 

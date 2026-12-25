@@ -102,10 +102,13 @@ class SuperMikuBrosUnitTest {
 
     @Test
     fun divaStudioProAndAdManagerConfigAreValid() {
-        assertEquals(6, com.erraticgalaxy.supermikubros.ui.ColoringPage.entries.size)
-        assertEquals(8, com.erraticgalaxy.supermikubros.ui.StudioTool.entries.size)
-        assertEquals(6, com.erraticgalaxy.supermikubros.ui.StudioStamp.entries.size)
-        assertEquals(4, com.erraticgalaxy.supermikubros.ui.StudioPaper.entries.size)
+        assertEquals(8, com.erraticgalaxy.supermikubros.studio.ColoringPage.entries.size)
+        assertEquals(13, com.erraticgalaxy.supermikubros.studio.StudioTool.entries.size)
+        assertEquals(3, com.erraticgalaxy.supermikubros.studio.LiveLesson.entries.size)
+        assertEquals(5, com.erraticgalaxy.supermikubros.studio.SymmetryMode.entries.size)
+        assertEquals(8, com.erraticgalaxy.supermikubros.studio.StudioStamp.entries.size)
+        assertEquals(5, com.erraticgalaxy.supermikubros.studio.StudioPaper.entries.size)
+        assertEquals(4, com.erraticgalaxy.supermikubros.studio.StudioPalette.entries.size)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP >= 100)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES >= 1)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_EVERY_N_CLEARS >= 2)

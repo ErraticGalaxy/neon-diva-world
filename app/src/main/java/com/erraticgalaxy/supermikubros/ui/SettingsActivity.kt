@@ -81,8 +81,16 @@ class SettingsActivity : AppCompatActivity() {
 
         // --- LEFT COLUMN: Audio + Phone & Tablet Controls ---
         val audioCard = sectionCard("🔊 VOCALOID SYNTH AUDIO", RetroUi.MIKU_TEAL)
-        audioCard.addView(buildToggle("Mute All Audio", settings.muted) { checked ->
+        audioCard.addView(buildToggle("Mute All Audio (Master)", settings.muted) { checked ->
             settings.muted = checked
+            RetroUi.syncAudioSettings(this)
+        })
+        audioCard.addView(buildToggle("Mute Music Only (Keep SFX)", settings.musicMuted) { checked ->
+            settings.musicMuted = checked
+            RetroUi.syncAudioSettings(this)
+        })
+        audioCard.addView(buildToggle("Mute SFX Only (Keep Music)", settings.sfxMuted) { checked ->
+            settings.sfxMuted = checked
             RetroUi.syncAudioSettings(this)
         })
         audioCard.addView(buildSlider("Music Volume", (settings.musicVolume * 100).toInt(), 100) { pct ->
@@ -137,6 +145,12 @@ class SettingsActivity : AppCompatActivity() {
         }
         controlsCard.addView(styleBtn)
 
+        controlsCard.addView(buildToggle("Swap A / B (Jump & Dash/Fire)", settings.swapActionButtons) { checked ->
+            settings.swapActionButtons = checked
+        })
+        controlsCard.addView(buildToggle("Left-Handed Layout (Mirror Controls)", settings.leftHandedControls) { checked ->
+            settings.leftHandedControls = checked
+        })
         controlsCard.addView(
             buildSlider("Touch Button Size", ((settings.buttonScale - 0.75f) / 0.75f * 100).toInt(), 100) { pct ->
                 settings.buttonScale = 0.75f + (pct / 100f) * 0.75f
@@ -152,10 +166,24 @@ class SettingsActivity : AppCompatActivity() {
         })
         leftCol.addView(controlsCard)
 
-        // --- RIGHT COLUMN: Display & Gameplay + Updates ---
-        val visualCard = sectionCard("📺 DISPLAY & GAMEPLAY", RetroUi.GOLD)
+        // --- RIGHT COLUMN: Display, Performance & Gameplay + Updates ---
+        val visualCard = sectionCard("📺 DISPLAY, PERFORMANCE & GAMEPLAY", RetroUi.GOLD)
         visualCard.addView(buildToggle("Retro CRT Scanline Filter", settings.crtScanlines) { checked ->
             settings.crtScanlines = checked
+        })
+        visualCard.addView(buildToggle("Concert Flash & Hype Effects", settings.screenFlashEffects) { checked ->
+            settings.screenFlashEffects = checked
+        })
+        visualCard.addView(buildToggle("High Particle Effects (Off = Extra FPS)", settings.highParticles) { checked ->
+            settings.highParticles = checked
+        })
+        visualCard.addView(buildToggle("Keep Screen Awake While Playing", settings.keepScreenAwake) { checked ->
+            settings.keepScreenAwake = checked
+            if (checked) {
+                window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         })
         visualCard.addView(buildToggle("Show Live FPS Counter", settings.showFps) { checked ->
             settings.showFps = checked
@@ -169,6 +197,7 @@ class SettingsActivity : AppCompatActivity() {
         ) {}.apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = RetroUi.dp(context, 4f)
+                bottomMargin = RetroUi.dp(context, 6f)
             }
         }
         diffBtn.setOnClickListener {
@@ -178,6 +207,24 @@ class SettingsActivity : AppCompatActivity() {
             diffBtn.text = "DIFFICULTY: ${next.label}"
         }
         visualCard.addView(diffBtn)
+
+        visualCard.addView(
+            RetroUi.retroButton(this, "↺ RESET DEFAULT SETTINGS", RetroUi.MIKU_TEAL, Color.parseColor("#133D48"), 10.5f) {
+                AlertDialog.Builder(this)
+                    .setTitle("Reset Default Settings?")
+                    .setMessage("Restores audio, controls, and display options to defaults. Your high scores, Diva Points, and saved games stay safe!")
+                    .setPositiveButton("Reset Settings") { _, _ ->
+                        settings.resetSettingsToDefaults()
+                        RetroUi.syncAudioSettings(this)
+                        Toast.makeText(this, "Settings restored to defaults!", Toast.LENGTH_SHORT).show()
+                        recreate()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+        )
         rightCol.addView(visualCard)
 
         val updateCard = sectionCard("⬇ UPDATES", Color.parseColor("#4ADE80"))

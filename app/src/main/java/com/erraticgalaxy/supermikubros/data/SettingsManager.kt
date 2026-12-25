@@ -55,6 +55,14 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean(KEY_MUTED, false)
         set(value) = prefs.edit().putBoolean(KEY_MUTED, value).apply()
 
+    var musicMuted: Boolean
+        get() = prefs.getBoolean(KEY_MUSIC_MUTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_MUSIC_MUTED, value).apply()
+
+    var sfxMuted: Boolean
+        get() = prefs.getBoolean(KEY_SFX_MUTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SFX_MUTED, value).apply()
+
     var controlStyle: ControlStyle
         get() = ControlStyle.fromId(prefs.getString(KEY_CONTROL_STYLE, ControlStyle.DPAD.id))
         set(value) = prefs.edit().putString(KEY_CONTROL_STYLE, value.id).apply()
@@ -62,6 +70,14 @@ class SettingsManager(context: Context) {
     var controlLayout: ControlLayoutMode
         get() = ControlLayoutMode.fromId(prefs.getString(KEY_CONTROL_LAYOUT, ControlLayoutMode.RAISED_STAGE.id))
         set(value) = prefs.edit().putString(KEY_CONTROL_LAYOUT, value.id).apply()
+
+    var swapActionButtons: Boolean
+        get() = prefs.getBoolean(KEY_SWAP_AB, false)
+        set(value) = prefs.edit().putBoolean(KEY_SWAP_AB, value).apply()
+
+    var leftHandedControls: Boolean
+        get() = prefs.getBoolean(KEY_LEFT_HANDED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LEFT_HANDED, value).apply()
 
     /** Multiplier 0.75f..1.50f so both phones and large tablets feel comfortable */
     var buttonScale: Float
@@ -80,6 +96,18 @@ class SettingsManager(context: Context) {
     var crtScanlines: Boolean
         get() = prefs.getBoolean(KEY_CRT_SCANLINES, true)
         set(value) = prefs.edit().putBoolean(KEY_CRT_SCANLINES, value).apply()
+
+    var screenFlashEffects: Boolean
+        get() = prefs.getBoolean(KEY_SCREEN_FLASH, true)
+        set(value) = prefs.edit().putBoolean(KEY_SCREEN_FLASH, value).apply()
+
+    var highParticles: Boolean
+        get() = prefs.getBoolean(KEY_HIGH_PARTICLES, true)
+        set(value) = prefs.edit().putBoolean(KEY_HIGH_PARTICLES, value).apply()
+
+    var keepScreenAwake: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_AWAKE, true)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_AWAKE, value).apply()
 
     var showFps: Boolean
         get() = prefs.getBoolean(KEY_SHOW_FPS, false)
@@ -148,6 +176,32 @@ class SettingsManager(context: Context) {
         return false
     }
 
+    /** Restores audio, control, and display settings to defaults without wiping scores or saves. */
+    fun resetSettingsToDefaults() {
+        prefs.edit()
+            .remove(KEY_MUSIC_VOL)
+            .remove(KEY_SFX_VOL)
+            .remove(KEY_MUTED)
+            .remove(KEY_MUSIC_MUTED)
+            .remove(KEY_SFX_MUTED)
+            .remove(KEY_CONTROL_STYLE)
+            .remove(KEY_CONTROL_LAYOUT)
+            .remove(KEY_SWAP_AB)
+            .remove(KEY_LEFT_HANDED)
+            .remove(KEY_BUTTON_SCALE)
+            .remove(KEY_BUTTON_OPACITY)
+            .remove(KEY_HAPTICS)
+            .remove(KEY_CRT_SCANLINES)
+            .remove(KEY_SCREEN_FLASH)
+            .remove(KEY_HIGH_PARTICLES)
+            .remove(KEY_KEEP_AWAKE)
+            .remove(KEY_SHOW_FPS)
+            .remove(KEY_DIFFICULTY)
+            .remove(KEY_AUTO_UPDATE)
+            .remove(KEY_INCLUDE_PRERELEASES)
+            .apply()
+    }
+
     fun resetProgress() {
         val editor = prefs.edit()
         editor.putInt(KEY_HIGH_SCORE, 0)
@@ -165,12 +219,19 @@ class SettingsManager(context: Context) {
         private const val KEY_MUSIC_VOL = "music_volume"
         private const val KEY_SFX_VOL = "sfx_volume"
         private const val KEY_MUTED = "muted"
+        private const val KEY_MUSIC_MUTED = "music_muted"
+        private const val KEY_SFX_MUTED = "sfx_muted"
         private const val KEY_CONTROL_STYLE = "control_style"
         private const val KEY_CONTROL_LAYOUT = "control_layout"
+        private const val KEY_SWAP_AB = "swap_action_buttons"
+        private const val KEY_LEFT_HANDED = "left_handed_controls"
         private const val KEY_BUTTON_SCALE = "button_scale"
         private const val KEY_BUTTON_OPACITY = "button_opacity"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_CRT_SCANLINES = "crt_scanlines"
+        private const val KEY_SCREEN_FLASH = "screen_flash_effects"
+        private const val KEY_HIGH_PARTICLES = "high_particles"
+        private const val KEY_KEEP_AWAKE = "keep_screen_awake"
         private const val KEY_SHOW_FPS = "show_fps"
         private const val KEY_DIFFICULTY = "difficulty"
         private const val KEY_AUTO_UPDATE = "auto_check_updates"

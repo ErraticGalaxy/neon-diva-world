@@ -56,6 +56,7 @@ class MainMenuActivity : AppCompatActivity() {
     private lateinit var divaPointsBadge: TextView
     private lateinit var worldsClearedBadge: TextView
     private lateinit var updateBannerBtn: Button
+    private lateinit var muteMusicBtn: Button
     private var bannerAdView: com.google.android.gms.ads.AdView? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -100,13 +101,32 @@ class MainMenuActivity : AppCompatActivity() {
             setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 8f), RetroUi.dp(context, 18f), RetroUi.dp(context, 8f))
         }
 
-        // Top Fancy Bolted Mario-Style Arcade Title Sign!
-        logoBanner = SuperMikuLogoView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 92f)).apply {
-                bottomMargin = RetroUi.dp(context, 8f)
+        // Top Fancy Bolted Mario-Style Arcade Title Sign + Quick Mute Music Button!
+        val topHeader = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 88f)).apply {
+                bottomMargin = RetroUi.dp(context, 6f)
             }
         }
-        mainCol.addView(logoBanner)
+        logoBanner = SuperMikuLogoView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        topHeader.addView(logoBanner)
+
+        muteMusicBtn = RetroUi.brickButton(this, "🔊 MUSIC", BlockStyle.MARIO_BRICK_TEAL, textSizeSp = 9.5f) {
+            settings.musicMuted = !settings.musicMuted
+            RetroUi.syncAudioSettings(this)
+            refreshMuteMusicButton()
+        }.apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply {
+                topMargin = RetroUi.dp(context, 4f)
+            }
+        }
+        topHeader.addView(muteMusicBtn)
+        mainCol.addView(topHeader)
 
         // Two-Column Arcade Body: Left = Bolted Concert Stage Showcase, Right = Brick & ?-Block Menu Stack
         val bodyRow = LinearLayout(this).apply {
@@ -395,6 +415,7 @@ class MainMenuActivity : AppCompatActivity() {
         divaPointsBadge.text = "💎 ${shop.balance} DP"
         val clearedCount = (0 until LevelLibrary.LEVEL_COUNT).count { settings.isLevelCleared(it) }
         worldsClearedBadge.text = "🗺 $clearedCount/${LevelLibrary.LEVEL_COUNT}"
+        refreshMuteMusicButton()
 
         refreshUpdateBanner()
         if (settings.autoCheckUpdates && GitHubUpdater.cachedAvailableUpdate == null) {
@@ -407,6 +428,15 @@ class MainMenuActivity : AppCompatActivity() {
                 }
             }.start()
         }
+    }
+
+    private fun refreshMuteMusicButton() {
+        val isMuted = settings.muted || settings.musicMuted
+        muteMusicBtn.text = if (isMuted) "🔇 MUTED" else "🔊 MUSIC"
+        muteMusicBtn.background = PixelBlockDrawable(
+            if (isMuted) BlockStyle.DANGER_CRIMSON else BlockStyle.MARIO_BRICK_TEAL,
+            resources.displayMetrics.density
+        )
     }
 
     private fun refreshUpdateBanner() {

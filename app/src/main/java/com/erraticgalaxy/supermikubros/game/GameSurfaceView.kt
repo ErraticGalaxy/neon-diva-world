@@ -195,42 +195,50 @@ class GameSurfaceView @JvmOverloads constructor(
         }
     }
 
+    private var lastSwapButtons = false
+    private var lastLeftHanded = false
+
     private fun recomputeControlRects(w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val scale = settings.buttonScale
         val mode = settings.controlLayout
+        val swapAb = settings.swapActionButtons
+        val leftHanded = settings.leftHandedControls
         lastLayoutScale = scale
         lastLayoutMode = mode
+        lastSwapButtons = swapAb
+        lastLeftHanded = leftHanded
 
         val m = computeControlMetrics(w, h, density, scale, mode)
         val bottomY = h - m.marginBottom
 
-        // Large, big-finger-friendly D-Pad tucked neatly at the bottom
-        leftBtn.set(m.marginX, bottomY - m.dpadH, m.marginX + m.dpadW, bottomY)
+        val dpadTotalW = m.dpadW * 2f + m.dpadGap
+        val dpadStartX = if (leftHanded) w - m.marginX - dpadTotalW else m.marginX
+        leftBtn.set(dpadStartX, bottomY - m.dpadH, dpadStartX + m.dpadW, bottomY)
         rightBtn.set(leftBtn.right + m.dpadGap, bottomY - m.dpadH, leftBtn.right + m.dpadGap + m.dpadW, bottomY)
         dpadSplitX = (leftBtn.right + rightBtn.left) * 0.5f
 
-        // Spacious Analog Joystick
+        // Spacious Analog Joystick (mirrors to right side when Left-Handed is enabled)
         analogRadius = m.analogRadius
-        analogCenterX = m.marginX + analogRadius * 1.2f
+        analogCenterX = if (leftHanded) w - m.marginX - analogRadius * 1.2f else m.marginX + analogRadius * 1.2f
         analogCenterY = bottomY - analogRadius * 0.85f
         analogKnobX = analogCenterX
         analogKnobY = analogCenterY
 
-        // Large, chunky right-side arcade buttons: JUMP (A) and RUN/FIRE (B)
-        jumpBtn.set(
-            w - m.marginX - m.btnSize,
-            bottomY - m.btnSize,
-            w - m.marginX,
-            bottomY
-        )
-        runBtn.set(
-            jumpBtn.left - m.btnGap - m.btnSize,
-            bottomY - m.btnSize * 0.94f,
-            jumpBtn.left - m.btnGap,
-            bottomY + m.btnSize * 0.02f
-        )
+        // Chunky arcade buttons: JUMP (A) and RUN/FIRE (B), mirrored & optionally swapped
+        val outerActionLeft = if (leftHanded) m.marginX else w - m.marginX - m.btnSize
+        val innerActionLeft = if (leftHanded) outerActionLeft + m.btnSize + m.btnGap else outerActionLeft - m.btnGap - m.btnSize
+        val primaryRect = RectF(outerActionLeft, bottomY - m.btnSize, outerActionLeft + m.btnSize, bottomY)
+        val secondaryRect = RectF(innerActionLeft, bottomY - m.btnSize * 0.94f, innerActionLeft + m.btnSize, bottomY + m.btnSize * 0.02f)
+
+        if (swapAb) {
+            runBtn.set(primaryRect)
+            jumpBtn.set(secondaryRect)
+        } else {
+            jumpBtn.set(primaryRect)
+            runBtn.set(secondaryRect)
+        }
 
         // Comfortable top-right Pause button
         val topPad = safeClamp(10f * density, 4f, h * 0.03f)
@@ -420,7 +428,12 @@ class GameSurfaceView @JvmOverloads constructor(
         val w = canvas.width.toFloat()
         val h = canvas.height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (leftBtn.isEmpty || lastLayoutScale != settings.buttonScale || lastLayoutMode != settings.controlLayout) {
+        if (leftBtn.isEmpty ||
+            lastLayoutScale != settings.buttonScale ||
+            lastLayoutMode != settings.controlLayout ||
+            lastSwapButtons != settings.swapActionButtons ||
+            lastLeftHanded != settings.leftHandedControls
+        ) {
             recomputeControlRects(w, h)
         }
 
@@ -436,7 +449,7 @@ class GameSurfaceView @JvmOverloads constructor(
 
         // 1. Parallax 16-bit Background (with Concert Hype Spotlight burst on combos/checkpoints!)
         drawParallaxBackground(canvas, w, worldH, tilePx, theme)
-        if (engine.hypeFlashTimer > 0f) {
+        if (settings.screenFlashEffects && engine.hypeFlashTimer > 0f) {
             val alpha = (engine.hypeFlashTimer * 65f).toInt().coerceIn(0, 55)
             shapePaint.color = engine.character.hairColor
             shapePaint.alpha = alpha
@@ -729,7 +742,10 @@ class GameSurfaceView @JvmOverloads constructor(
         }
 
         // 8. Particles & Floating Score Popups
-        for (pt in engine.particles) {
+        val highParticles = settings.highParticles
+        for (idxPt in engine.particles.indices) {
+            if (!highParticles && (idxPt and 1) == 1) continue
+            val pt = engine.particles[idxPt]
             val px = pt.x * tilePx - camPx
             val py = pt.y * tilePx
             val alpha = ((pt.life / pt.maxLife) * 255).toInt().coerceIn(0, 255)
@@ -793,9 +809,12 @@ class GameSurfaceView @JvmOverloads constructor(
             // Center mini equalizer + character perk badge in open center of deck
             val deckH = h - worldH
             val eqCount = 12
-            val eqAreaW = (runBtn.left - rightBtn.right).coerceAtLeast(0f) * 0.65f
+            val leftClusterRight = if (settings.leftHandedControls) max(jumpBtn.right, runBtn.right) else rightBtn.right
+            val rightClusterLeft = if (settings.leftHandedControls) leftBtn.left else min(jumpBtn.left, runBtn.left)
+            val eqAreaW = (rightClusterLeft - leftClusterRight).coerceAtLeast(0f) * 0.65f
             if (eqAreaW > 80f) {
-                val eqStartX = (rightBtn.right + runBtn.left) * 0.5f - eqAreaW * 0.5f
+                val eqCenterX = (leftClusterRight + rightClusterLeft) * 0.5f
+                val eqStartX = eqCenterX - eqAreaW * 0.5f
                 val barW = (eqAreaW / eqCount) * 0.62f
                 val step = eqAreaW / eqCount
                 for (i in 0 until eqCount) {
@@ -810,7 +829,7 @@ class GameSurfaceView @JvmOverloads constructor(
                 hudPaint.color = Color.argb(185, 226, 232, 240)
                 canvas.drawText(
                     "★ ${engine.character.abilityName.uppercase()} ★",
-                    (rightBtn.right + runBtn.left) * 0.5f,
+                    eqCenterX,
                     worldH + deckH * 0.36f,
                     hudPaint
                 )
@@ -1334,6 +1353,7 @@ class GameSurfaceView @JvmOverloads constructor(
 
         val btnPad = 24f * density
         val dpadTopZone = leftBtn.top - 36f * density
+        val dpadLeftZone = leftBtn.left - 36f * density
         val dpadRightZone = rightBtn.right + 36f * density
 
         for (i in 0 until event.pointerCount) {
@@ -1343,8 +1363,8 @@ class GameSurfaceView @JvmOverloads constructor(
             val pId = event.getPointerId(i)
 
             if (settings.controlStyle == ControlStyle.DPAD) {
-                // Seamless thumb-slide movement zone: no dead gap between Left and Right!
-                if (x <= dpadRightZone && y >= dpadTopZone) {
+                // Seamless thumb-slide movement zone: works on either side for Left/Right-Handed layouts!
+                if (x >= dpadLeftZone && x <= dpadRightZone && y >= dpadTopZone) {
                     if (x < dpadSplitX) {
                         left = true
                     } else {
@@ -1353,8 +1373,12 @@ class GameSurfaceView @JvmOverloads constructor(
                 }
             } else {
                 val dist = hypot((x - analogCenterX).toDouble(), (y - analogCenterY).toDouble()).toFloat()
-                val inLeftHalf = x < width * 0.48f && y > height * 0.35f
-                if (pId == analogPointerId || (analogPointerId == -1 && (dist <= analogRadius * 1.65f || inLeftHalf))) {
+                val inMoveHalf = if (settings.leftHandedControls) {
+                    x > width * 0.52f && y > height * 0.35f
+                } else {
+                    x < width * 0.48f && y > height * 0.35f
+                }
+                if (pId == analogPointerId || (analogPointerId == -1 && (dist <= analogRadius * 1.65f || inMoveHalf))) {
                     analogPointerId = pId
                     analogActive = true
                     val dx = x - analogCenterX

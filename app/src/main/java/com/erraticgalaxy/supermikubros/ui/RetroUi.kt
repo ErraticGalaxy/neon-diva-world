@@ -149,8 +149,8 @@ object RetroUi {
 
     fun syncAudioSettings(context: Context) {
         val s = SettingsManager(context)
-        ChiptuneEngine.musicVolume = s.musicVolume
-        ChiptuneEngine.sfxVolume = s.sfxVolume
+        ChiptuneEngine.musicVolume = if (s.musicMuted) 0f else s.musicVolume
+        ChiptuneEngine.sfxVolume = if (s.sfxMuted) 0f else s.sfxVolume
         ChiptuneEngine.muted = s.muted
         com.erraticgalaxy.supermikubros.data.ShopManager(context).applyToRuntime()
     }

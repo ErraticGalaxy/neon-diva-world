@@ -207,9 +207,13 @@ object RetroUi {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
             typeface = fontUiBold(context)
             isAllCaps = true
+            gravity = android.view.Gravity.CENTER
+            includeFontPadding = false
+            minHeight = 0
+            minimumHeight = 0
             setShadowLayer(3f, 0f, 2f, shadowCol)
             background = PixelBlockDrawable(style, context.resources.displayMetrics.density)
-            setPadding(dp(context, 16f), dp(context, 11f), dp(context, 16f), dp(context, 15f))
+            setPadding(dp(context, 12f), dp(context, 10f), dp(context, 12f), dp(context, 13f))
             stateListAnimator = null
             setOnTouchListener { v, event ->
                 when (event.action) {

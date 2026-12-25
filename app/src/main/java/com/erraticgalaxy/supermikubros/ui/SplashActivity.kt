@@ -247,9 +247,9 @@ class SplashActivity : AppCompatActivity() {
             // 5. Authentic 16-Bit Grass & ?-Block Stage Floor!
             val tileSize = min(w / 18f, h * 0.115f).coerceAtLeast(24f * density)
             val cols = (w / tileSize).toInt() + 2
-            val grassTile = PixelArtSprites.getTile("GROUND_TOP", LevelTheme.MELODY_MEADOW, animFrame)
+            val grassTile = PixelArtSprites.getTile("GROUND", LevelTheme.MELODY_MEADOW, animFrame)
             val brickTile = PixelArtSprites.getTile("BRICK", LevelTheme.MELODY_MEADOW, animFrame)
-            val qTile = PixelArtSprites.getTile("QUESTION", LevelTheme.MELODY_MEADOW, animFrame)
+            val qTile = PixelArtSprites.getTile("QBLOCK", LevelTheme.MELODY_MEADOW, animFrame)
             for (c in 0 until cols) {
                 val tx = c * tileSize
                 spriteDst.set(tx, stageY, tx + tileSize, stageY + tileSize)

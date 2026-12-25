@@ -290,6 +290,9 @@ class BoltedPlaqueDrawable(
         val rad = 11f * density
         val outer = 2.5f * density
 
+        canvas.save()
+        canvas.translate(b.left.toFloat(), b.top.toFloat())
+
         // Outer dark pixel shadow border
         paint.style = Paint.Style.FILL
         paint.color = Color.parseColor("#080A16")
@@ -330,6 +333,7 @@ class BoltedPlaqueDrawable(
             drawBolt(canvas, bi, h - bi - bolt, bolt)
             drawBolt(canvas, w - bi - bolt, h - bi - bolt, bolt)
         }
+        canvas.restore()
     }
 
     private fun drawBolt(canvas: Canvas, x: Float, y: Float, sz: Float) {

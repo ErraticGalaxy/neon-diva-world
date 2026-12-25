@@ -109,29 +109,30 @@ class MainMenuActivity : AppCompatActivity() {
             setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 8f), RetroUi.dp(context, 18f), RetroUi.dp(context, 8f))
         }
 
-        // Top Fancy Bolted Arcade Title Sign (NEON DIVA WORLD) + Quick Mute Music Button!
-        val topHeader = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 88f)).apply {
+        // Top Fancy Bolted Arcade Title Sign (NEON DIVA WORLD) + Quick Mute Music Button side-by-side!
+        val topHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 84f)).apply {
                 bottomMargin = RetroUi.dp(context, 6f)
             }
         }
         logoBanner = NeonDivaLogoView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginEnd = RetroUi.dp(context, 10f)
+            }
         }
         topHeader.addView(logoBanner)
 
-        muteMusicBtn = RetroUi.brickButton(this, "🔊 MUSIC", BlockStyle.MARIO_BRICK_TEAL, textSizeSp = 9.5f) {
+        muteMusicBtn = RetroUi.brickButton(this, "🔊 MUSIC", BlockStyle.MARIO_BRICK_TEAL, textSizeSp = 11f) {
             settings.musicMuted = !settings.musicMuted
             RetroUi.syncAudioSettings(this)
             refreshMuteMusicButton()
         }.apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).apply {
-                topMargin = RetroUi.dp(context, 4f)
-            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
         topHeader.addView(muteMusicBtn)
         mainCol.addView(topHeader)
@@ -621,9 +622,9 @@ class MainMenuActivity : AppCompatActivity() {
             val cx = w * 0.5f
             val bob = (sin(t * 3.0) * 2.0).toFloat()
 
-            val signW = min(w * 0.72f, h * 7.2f)
-            val signLeft = cx - signW * 0.5f
-            val signRight = cx + signW * 0.5f
+            val signW = w
+            val signLeft = 0f
+            val signRight = w
             val signTop = 2f
             val signBottom = h - 2f
 
@@ -633,24 +634,25 @@ class MainMenuActivity : AppCompatActivity() {
             // Animated diagonal metallic shimmer sweep across plaque
             val glintX = signLeft + ((t * 0.35f) % 1.6f - 0.3f) * signW
             canvas.save()
-            canvas.clipRect(signLeft + 6f, signTop + 6f, signRight - 6f, signBottom - 6f)
+            canvas.clipRect(signLeft + 6f * density, signTop + 6f * density, signRight - 6f * density, signBottom - 6f * density)
             paint.color = Color.argb(24, 255, 255, 255)
             canvas.drawRect(glintX, signTop, glintX + signW * 0.08f, signBottom, paint)
             canvas.restore()
 
-            // Spinning Pixel Coins inside/flanking the plaque (matching Splash Screen!)
+            // Spinning Pixel Coins cleanly inside the plaque flanking the title!
             val coinFrame = (t * 7f).toInt() % 4
             val coinBmp = PixelArtSprites.getTile("COIN", LevelTheme.MELODY_MEADOW, coinFrame)
             val coinSz = h * 0.42f
-            val coinY = h * 0.5f - coinSz * 0.5f + (sin(t * 4.2) * 3.5f).toFloat()
-            coinDst.set(signLeft + 14f * density, coinY, signLeft + 14f * density + coinSz, coinY + coinSz)
+            val coinY = h * 0.48f - coinSz * 0.5f + (sin(t * 4.2) * 3.0f).toFloat()
+            val coinPad = 18f * density
+            coinDst.set(signLeft + coinPad, coinY, signLeft + coinPad + coinSz, coinY + coinSz)
             PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
-            coinDst.set(signRight - 14f * density - coinSz, coinY, signRight - 14f * density, coinY + coinSz)
+            coinDst.set(signRight - coinPad - coinSz, coinY, signRight - coinPad, coinY + coinSz)
             PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
 
             // Crisp 3D Outlined Title: "NEON " (Cyan) + "DIVA " (Pink) + "WORLD" (Gold)
-            val mainSize = min(h * 0.46f, signW * 0.092f)
-            val mainY = signTop + h * 0.60f + bob
+            val mainSize = min(h * 0.44f, signW * 0.082f)
+            val mainY = signTop + h * 0.56f + bob
 
             if (cachedH != height || neonShader == null) {
                 cachedH = height
@@ -670,9 +672,9 @@ class MainMenuActivity : AppCompatActivity() {
             drawWord(canvas, "DIVA ", startX + w1 + w2 * 0.5f, mainY, mainSize, divaShader!!, Color.parseColor("#4A0823"))
             drawWord(canvas, "WORLD", startX + w1 + w2 + w3 * 0.5f, mainY, mainSize, worldShader!!, Color.parseColor("#4A2500"))
 
-            subPaint.textSize = (h * 0.145f).coerceIn(11f, 20f)
+            subPaint.textSize = (h * 0.13f).coerceIn(10f, 18f)
             subPaint.color = RetroUi.GOLD
-            canvas.drawText("★ MULTI-GAME ARCADE • 8 WORLDS • DIVA STUDIO PRO ★", cx, signBottom - 9f, subPaint)
+            canvas.drawText("★ MULTI-GAME ARCADE • 8 WORLDS • DIVA STUDIO PRO ★", cx, signBottom - 11f * density, subPaint)
 
             if (active && isAttachedToWindow) postInvalidateDelayed(frameDelayMs)
         }
@@ -728,7 +730,8 @@ class MainMenuActivity : AppCompatActivity() {
             val t = (System.currentTimeMillis() - startMs) / 1000f
             val animFrame = (t * 8f).toInt()
             val cx = w * 0.5f
-            val floorY = h * 0.78f
+            val blockSz = (h * 0.19f).coerceIn(24f * density, 40f * density)
+            val floorY = (h - blockSz).coerceAtLeast(h * 0.72f)
 
             // Angled Holographic Concert Spotlight Cone matching Splash Screen!
             beamPath.reset()
@@ -746,7 +749,7 @@ class MainMenuActivity : AppCompatActivity() {
             val step = eqW / eqCount
             for (i in 0 until eqCount) {
                 val wave = abs(sin(t * 5.6 + i * 0.75)).toFloat()
-                val bh = h * (0.10f + wave * 0.34f)
+                val bh = floorY * (0.12f + wave * 0.42f)
                 val bx = cx - eqW * 0.5f + i * step
                 paint.color = if (i % 2 == 0) {
                     Color.argb(62, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor))
@@ -756,11 +759,10 @@ class MainMenuActivity : AppCompatActivity() {
                 canvas.drawRect(bx, floorY - bh, bx + step * 0.65f, floorY, paint)
             }
 
-            // Authentic 16-bit Grass & ?-Block Concert Stage Floor (matching Splash Screen!)
-            val grassTile = PixelArtSprites.getTile("GROUND_TOP", LevelTheme.MELODY_MEADOW, animFrame)
-            val qTile = PixelArtSprites.getTile("QUESTION", LevelTheme.MELODY_MEADOW, animFrame)
-            val blockSz = (h - floorY).coerceIn(20f, 40f)
-            val blocks = (w / blockSz).toInt().coerceAtLeast(4)
+            // Authentic 16-bit Melody Meadow Grass & Golden ?-Block Concert Stage Floor!
+            val grassTile = PixelArtSprites.getTile("GROUND", LevelTheme.MELODY_MEADOW, animFrame)
+            val qTile = PixelArtSprites.getTile("QBLOCK", LevelTheme.MELODY_MEADOW, animFrame)
+            val blocks = (w / blockSz).toInt().coerceAtLeast(5)
             val startX = cx - (blocks * blockSz) * 0.5f
             for (i in 0 until blocks) {
                 tileDst.set(startX + i * blockSz, floorY, startX + (i + 1) * blockSz + 0.5f, floorY + blockSz)
@@ -774,9 +776,9 @@ class MainMenuActivity : AppCompatActivity() {
             paint.alpha = 255
 
             // Crisp Animated Diva sprite bouncing on the pixel stage!
-            val spriteH = h * 0.68f
+            val spriteH = floorY * 0.82f
             val spriteW = spriteH * (16f / 22f)
-            val bounce = abs(sin(t * 4.8)).toFloat() * h * 0.10f
+            val bounce = abs(sin(t * 4.8)).toFloat() * floorY * 0.12f
             val pose = when (((t * 4.8).toInt()) % 4) {
                 0 -> SpritePose.IDLE
                 1 -> SpritePose.WALK1

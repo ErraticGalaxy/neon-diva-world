@@ -318,8 +318,26 @@ object PixelArtSprites {
                 "ENEMY_SHELL" -> buildBeatShellSprite(animFrame % 2, inShell = false)
                 "ENEMY_SHELL_TUCK" -> buildBeatShellSprite(0, inShell = true)
                 "ENEMY_SPEAKER" -> buildSpeakerPlantSprite(animFrame % 2)
+                "ENEMY_BULLET_L" -> buildSynthBulletSprite(animFrame % 2, facingRight = false)
+                "ENEMY_BULLET_R" -> buildSynthBulletSprite(animFrame % 2, facingRight = true)
                 "BOSS" -> buildBossSprite(animFrame % 2)
                 "AXE" -> buildAxeSwitchSprite(animFrame % 2)
+                "SPRING" -> buildSpringTile(compressed = false)
+                "SPRING_COMP" -> buildSpringTile(compressed = true)
+                "DONUT" -> buildDonutTile(shaking = animFrame % 2 == 1)
+                "P_SWITCH" -> buildPSwitchTile(animFrame % 2)
+                "CHECKPOINT_OFF" -> buildCheckpointTile(active = false, animFrame % 2)
+                "CHECKPOINT_ON" -> buildCheckpointTile(active = true, animFrame % 2)
+                "STAR_COIN" -> buildStarCoinSprite(animFrame % 4)
+                "BEAT_PINK_ON" -> buildBeatBlockTile(isPink = true, solid = true, warn = animFrame % 2 == 1)
+                "BEAT_PINK_OFF" -> buildBeatBlockTile(isPink = true, solid = false, warn = animFrame % 2 == 1)
+                "BEAT_TEAL_ON" -> buildBeatBlockTile(isPink = false, solid = true, warn = animFrame % 2 == 1)
+                "BEAT_TEAL_OFF" -> buildBeatBlockTile(isPink = false, solid = false, warn = animFrame % 2 == 1)
+                "CRACKED_BLOCK" -> buildCrackedBlockTile()
+                "SPEED_PAD" -> buildSpeedPadTile(animFrame % 3)
+                "CANNON" -> buildCannonTile()
+                "WARP_PIPE_TL" -> buildWarpPipeTopTile(left = true, animFrame % 2)
+                "WARP_PIPE_TR" -> buildWarpPipeTopTile(left = false, animFrame % 2)
                 else -> buildHardBlock(theme)
             }
         }
@@ -681,6 +699,235 @@ object PixelArtSprites {
         p.color = if (frame == 0) Color.parseColor("#FFD54F") else Color.parseColor("#FFF59D")
         c.drawRect(2f, 2f, 12f, 8f, p)
         p.color = Color.parseColor("#FF4D8D"); c.drawRect(4f, 4f, 8f, 6f, p)
+        return bmp
+    }
+
+    private fun buildSpringTile(compressed: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        val topY = if (compressed) 7f else 2f
+        // Base plate
+        p.color = Color.parseColor("#1E293B"); c.drawRect(1f, 13f, 15f, 16f, p)
+        p.color = Color.parseColor("#39C5BB"); c.drawRect(2f, 13f, 14f, 14f, p)
+        // Metallic spring coils
+        p.color = Color.parseColor("#E2E8F0")
+        c.drawRect(4f, topY + 4f, 12f, topY + 6f, p)
+        if (!compressed) {
+            c.drawRect(5f, topY + 7f, 11f, topY + 9f, p)
+            c.drawRect(4f, topY + 10f, 12f, topY + 11f, p)
+        } else {
+            c.drawRect(4f, topY + 5f, 12f, topY + 6f, p)
+        }
+        // Bright neon musical drum-pad cap
+        p.color = Color.parseColor("#4A0823"); c.drawRect(0f, topY, 16f, topY + 4f, p)
+        p.color = Color.parseColor("#FF4D8D"); c.drawRect(1f, topY + 1f, 15f, topY + 3f, p)
+        p.color = Color.parseColor("#FFD54F"); c.drawRect(3f, topY + 1f, 13f, topY + 2f, p)
+        return bmp
+    }
+
+    private fun buildDonutTile(shaking: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        p.color = Color.parseColor("#5C2D16"); c.drawRect(0f, 0f, 16f, 14f, p)
+        p.color = if (shaking) Color.parseColor("#FF6B6B") else Color.parseColor("#F59E0B")
+        c.drawRect(1f, 1f, 15f, 12f, p)
+        p.color = if (shaking) Color.parseColor("#FFD54F") else Color.parseColor("#FDE68A")
+        c.drawRect(2f, 2f, 14f, 5f, p)
+        // Center donut ring cutout
+        p.color = Color.parseColor("#3B1B0C"); c.drawRect(6f, 5f, 10f, 9f, p)
+        p.color = Color.parseColor("#FFFBEB"); c.drawRect(7f, 6f, 9f, 8f, p)
+        return bmp
+    }
+
+    private fun buildPSwitchTile(frame: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        // Pedestal base
+        p.color = Color.parseColor("#1E293B"); c.drawRect(1f, 11f, 15f, 16f, p)
+        p.color = Color.parseColor("#94A3B8"); c.drawRect(2f, 12f, 14f, 15f, p)
+        // Chunky blue P-Button cap
+        p.color = Color.parseColor("#1E3A8A"); c.drawRect(2f, 3f, 14f, 12f, p)
+        p.color = if (frame == 0) Color.parseColor("#3B82F6") else Color.parseColor("#60A5FA")
+        c.drawRect(3f, 4f, 13f, 11f, p)
+        // Crisp white "P" letter
+        p.color = Color.WHITE
+        c.drawRect(6f, 5f, 7f, 10f, p)
+        c.drawRect(7f, 5f, 10f, 6f, p)
+        c.drawRect(9f, 6f, 10f, 8f, p)
+        c.drawRect(7f, 7f, 9f, 8f, p)
+        return bmp
+    }
+
+    private fun buildCheckpointTile(active: Boolean, frame: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        // Concert mic stand base & pole
+        p.color = Color.parseColor("#334155"); c.drawRect(4f, 14f, 12f, 16f, p)
+        p.color = Color.parseColor("#CBD5E1"); c.drawRect(7f, 5f, 9f, 14f, p)
+        // Glowing concert microphone head
+        val micCol = when {
+            active && frame == 0 -> Color.parseColor("#39C5BB")
+            active -> Color.parseColor("#FF4D8D")
+            else -> Color.parseColor("#64748B")
+        }
+        p.color = Color.parseColor("#0F172A"); c.drawRect(4f, 1f, 12f, 6f, p)
+        p.color = micCol; c.drawRect(5f, 2f, 11f, 5f, p)
+        p.color = Color.WHITE; c.drawRect(6f, 2f, 8f, 3f, p)
+        // Little flag ribbon when lit!
+        if (active) {
+            p.color = Color.parseColor("#FFD54F")
+            c.drawRect(9f, 6f, 15f, 9f, p)
+            p.color = Color.parseColor("#FF4D8D")
+            c.drawRect(11f, 7f, 14f, 8f, p)
+        }
+        return bmp
+    }
+
+    private fun buildStarCoinSprite(frame: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        val halfW = when (frame) {
+            0 -> 7f
+            1 -> 5f
+            2 -> 2.5f
+            else -> 5f
+        }
+        val cx = 8f
+        p.color = Color.parseColor("#92400E"); c.drawRect(cx - halfW, 1f, cx + halfW, 15f, p)
+        p.color = Color.parseColor("#F59E0B"); c.drawRect(cx - halfW + 1f, 2f, cx + halfW - 1f, 14f, p)
+        p.color = Color.parseColor("#FDE047"); c.drawRect(cx - halfW + 2f, 3f, cx + halfW - 2f, 13f, p)
+        if (halfW >= 4.5f) {
+            // Musical star emblem in center
+            p.color = Color.WHITE
+            c.drawRect(7f, 4f, 9f, 12f, p)
+            c.drawRect(5f, 7f, 11f, 9f, p)
+            p.color = Color.parseColor("#FF4D8D")
+            c.drawRect(7f, 7f, 9f, 9f, p)
+        }
+        return bmp
+    }
+
+    private fun buildBeatBlockTile(isPink: Boolean, solid: Boolean, warn: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        val baseCol = if (isPink) Color.parseColor("#FF2E7A") else Color.parseColor("#1CC5B8")
+        val hiCol = if (isPink) Color.parseColor("#FFB3D1") else Color.parseColor("#A5FFF8")
+        val darkCol = if (isPink) Color.parseColor("#6B0B32") else Color.parseColor("#0A4248")
+
+        if (solid) {
+            p.color = if (warn) Color.WHITE else darkCol
+            c.drawRect(0f, 0f, 16f, 16f, p)
+            p.color = if (warn) hiCol else baseCol
+            c.drawRect(1f, 1f, 15f, 15f, p)
+            p.color = hiCol
+            c.drawRect(2f, 2f, 14f, 4f, p)
+            // Music-beat pulse icon in center
+            p.color = Color.WHITE
+            c.drawRect(6f, 6f, 10f, 10f, p)
+        } else {
+            // Ghosted dashed neon frame when phased out!
+            p.color = baseCol
+            p.alpha = if (warn) 170 else 95
+            c.drawRect(1f, 1f, 5f, 3f, p); c.drawRect(11f, 1f, 15f, 3f, p)
+            c.drawRect(1f, 13f, 5f, 15f, p); c.drawRect(11f, 13f, 15f, 15f, p)
+            c.drawRect(1f, 1f, 3f, 5f, p); c.drawRect(13f, 1f, 15f, 5f, p)
+            c.drawRect(1f, 11f, 3f, 15f, p); c.drawRect(13f, 11f, 15f, 15f, p)
+            c.drawRect(7f, 7f, 9f, 9f, p)
+            p.alpha = 255
+        }
+        return bmp
+    }
+
+    private fun buildCrackedBlockTile(): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        p.color = Color.parseColor("#1A1328"); c.drawRect(0f, 0f, 16f, 16f, p)
+        p.color = Color.parseColor("#4C1D3D"); c.drawRect(1f, 1f, 15f, 15f, p)
+        p.color = Color.parseColor("#702459"); c.drawRect(2f, 2f, 14f, 6f, p)
+        // Bright glowing fissure cracks!
+        p.color = Color.parseColor("#FF4D8D")
+        c.drawRect(4f, 2f, 6f, 6f, p)
+        c.drawRect(6f, 5f, 9f, 8f, p)
+        c.drawRect(8f, 8f, 11f, 11f, p)
+        c.drawRect(10f, 11f, 13f, 14f, p)
+        p.color = Color.parseColor("#FFD54F")
+        c.drawRect(7f, 6f, 9f, 8f, p)
+        return bmp
+    }
+
+    private fun buildSpeedPadTile(frame: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        // Sleek low-profile neon track pad on ground
+        p.color = Color.parseColor("#0F172A"); c.drawRect(0f, 10f, 16f, 16f, p)
+        p.color = Color.parseColor("#39C5BB"); c.drawRect(0f, 10f, 16f, 12f, p)
+        // Animated scrolling chevrons >>>
+        for (i in 0..2) {
+            val x = (i * 5 + frame * 2) % 14
+            p.color = if (i == frame) Color.parseColor("#FFD54F") else Color.parseColor("#FF4D8D")
+            c.drawRect(x.toFloat(), 12f, (x + 2).toFloat(), 15f, p)
+        }
+        return bmp
+    }
+
+    private fun buildCannonTile(): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        p.color = Color.parseColor("#0A0D18"); c.drawRect(0f, 0f, 16f, 16f, p)
+        p.color = Color.parseColor("#242B42"); c.drawRect(1f, 1f, 15f, 15f, p)
+        p.color = Color.parseColor("#475569"); c.drawRect(2f, 2f, 14f, 4f, p)
+        // Speaker/cannon side barrels
+        p.color = Color.parseColor("#020617"); c.drawRect(0f, 5f, 3f, 11f, p); c.drawRect(13f, 5f, 16f, 11f, p)
+        // Center neon music-skull emblem
+        p.color = Color.parseColor("#FF4D8D"); c.drawRect(5f, 5f, 11f, 11f, p)
+        p.color = Color.WHITE; c.drawRect(6f, 6f, 8f, 8f, p); c.drawRect(9f, 6f, 10f, 8f, p)
+        return bmp
+    }
+
+    private fun buildSynthBulletSprite(frame: Int, facingRight: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        // Sleek dark metallic bullet body with neon pink thruster!
+        p.color = Color.parseColor("#0F172A"); c.drawRect(2f, 3f, 15f, 13f, p)
+        p.color = Color.parseColor("#334155"); c.drawRect(3f, 4f, 13f, 12f, p)
+        p.color = Color.parseColor("#94A3B8"); c.drawRect(4f, 5f, 11f, 7f, p)
+        // Angry glowing cyan eye on nose
+        p.color = Color.WHITE; c.drawRect(4f, 7f, 8f, 10f, p)
+        p.color = Color.parseColor("#FF2E7A"); c.drawRect(4f, 8f, 6f, 10f, p)
+        // Thruster flame on tail
+        p.color = if (frame == 0) Color.parseColor("#FFD54F") else Color.parseColor("#FF4D8D")
+        c.drawRect(13f, 5f, 16f, 11f, p)
+        return if (facingRight) flipHorizontal(bmp) else bmp
+    }
+
+    private fun buildWarpPipeTopTile(left: Boolean, frame: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint()
+        // Special golden-neon Warp Pipe top so players recognize enterable pipes!
+        val rim = if (frame == 0) Color.parseColor("#FFD54F") else Color.parseColor("#FFF59D")
+        val body = Color.parseColor("#D97706")
+        val dark = Color.parseColor("#78350F")
+        p.color = dark; c.drawRect(0f, 0f, 16f, 16f, p)
+        p.color = body; c.drawRect(1f, 1f, 15f, 15f, p)
+        p.color = rim; c.drawRect(1f, 1f, 15f, 5f, p)
+        if (left) {
+            p.color = Color.parseColor("#FEF08A"); c.drawRect(3f, 2f, 6f, 15f, p)
+            p.color = dark; c.drawRect(0f, 0f, 1f, 16f, p)
+        } else {
+            p.color = dark; c.drawRect(11f, 2f, 15f, 15f, p)
+        }
+        p.color = dark; c.drawRect(0f, 10f, 16f, 12f, p)
         return bmp
     }
 

@@ -59,11 +59,20 @@ class GameActivity : AppCompatActivity() {
         )
         activeEngine.loadLevel(startLevel, resetScore = true, keepPower = false)
 
+        activeEngine.onStarCoinCollected = { levelIdx, mask ->
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    settings.recordStarCoinsMask(levelIdx, mask)
+                }
+            }
+        }
+
         activeEngine.onStageCleared = { levelIdx, finalScore, hasNext ->
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     settings.markLevelCleared(levelIdx)
                     settings.recordLevelScore(levelIdx, finalScore)
+                    settings.recordStarCoinsMask(levelIdx, activeEngine.collectedStarCoinsMask)
                     showStageClearOverlay(levelIdx, finalScore, hasNext)
                 }
             }

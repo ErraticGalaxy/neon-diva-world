@@ -39,7 +39,15 @@ enum class SfxType {
     FLAGPOLE,
     MENU_MOVE,
     MENU_CONFIRM,
-    BOSS_HIT
+    BOSS_HIT,
+    SPRING,
+    CHECKPOINT,
+    P_SWITCH,
+    STAR_COIN,
+    PIPE_WARP,
+    SPEED_BOOST,
+    CANNON_FIRE,
+    BEAT_TICK
 }
 
 /**
@@ -394,6 +402,14 @@ object ChiptuneEngine {
             SfxType.MENU_MOVE -> 0.06f
             SfxType.MENU_CONFIRM -> 0.14f
             SfxType.BOSS_HIT -> 0.24f
+            SfxType.SPRING -> 0.24f
+            SfxType.CHECKPOINT -> 0.38f
+            SfxType.P_SWITCH -> 0.28f
+            SfxType.STAR_COIN -> 0.44f
+            SfxType.PIPE_WARP -> 0.42f
+            SfxType.SPEED_BOOST -> 0.22f
+            SfxType.CANNON_FIRE -> 0.19f
+            SfxType.BEAT_TICK -> 0.05f
         }
         sfxQueue.offer(ActiveSfx(type, 0f, dur))
     }
@@ -612,6 +628,26 @@ object ChiptuneEngine {
             SfxType.MENU_MOVE -> square(660.0 * t) * env * 0.45
             SfxType.MENU_CONFIRM -> square((if (p < 0.45) 784.0 else 1046.5) * t) * env * 0.6
             SfxType.BOSS_HIT -> (square((220.0 - p * 120.0) * t) * 0.6 + (Random.nextDouble() * 2.0 - 1.0) * 0.5) * env * 0.9
+            SfxType.SPRING -> square((220.0 + p * 820.0 + sin(t * 55.0) * 45.0) * t) * (1.0 - p * 0.5) * 0.8
+            SfxType.CHECKPOINT -> {
+                val notes = doubleArrayOf(587.33, 880.0, 1174.66, 1567.98)
+                square(notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)] * t) * (1.0 - p * 0.35) * 0.72
+            }
+            SfxType.P_SWITCH -> {
+                val freq = if ((p * 6).toInt() % 2 == 0) 659.25 else 987.77
+                square(freq * t) * (1.0 - p * 0.4) * 0.72
+            }
+            SfxType.STAR_COIN -> {
+                val notes = doubleArrayOf(783.99, 1046.5, 1318.5, 1567.98, 2093.0)
+                square(notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)] * t) * (1.0 - p * 0.25) * 0.78
+            }
+            SfxType.PIPE_WARP -> {
+                val phase = (p * 3.0) % 1.0
+                square((460.0 - phase * 290.0) * t) * (1.0 - phase * 0.5) * 0.75
+            }
+            SfxType.SPEED_BOOST -> square((420.0 + p * 1100.0) * t) * (1.0 - p * 0.45) * 0.68
+            SfxType.CANNON_FIRE -> ((Random.nextDouble() * 2.0 - 1.0) * 0.65 + square((135.0 - p * 95.0) * t) * 0.55) * env * 0.88
+            SfxType.BEAT_TICK -> square(1480.0 * t) * env * 0.38
         }
     }
 

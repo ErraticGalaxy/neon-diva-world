@@ -7,6 +7,7 @@ import com.erraticgalaxy.supermikubros.audio.SfxType
 import com.erraticgalaxy.supermikubros.model.CharacterPerk
 import com.erraticgalaxy.supermikubros.model.PlayableCharacter
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -16,6 +17,7 @@ data class InputState(
     var right: Boolean = false,
     var jump: Boolean = false,
     var runOrFire: Boolean = false,
+    var down: Boolean = false,
     var analogX: Float = 0f // -1..1 when using analog joystick
 )
 
@@ -83,7 +85,8 @@ data class EnemyEntity(
     var shellMoving: Boolean = false,
     var hp: Int = 1,
     val anchorY: Float = y,
-    var aiTimer: Float = 0f
+    var aiTimer: Float = 0f,
+    var shellKills: Int = 0
 )
 
 data class ProjectileEntity(
@@ -105,6 +108,17 @@ data class MovingPlatformEntity(
     var prevX: Float = def.startX,
     var prevY: Float = def.startY,
     var phase: Float = 0f
+)
+
+data class DonutBlockState(
+    val tx: Int,
+    val ty: Int,
+    var standTimer: Float = 0f,
+    var fallen: Boolean = false,
+    var fallY: Float = ty.toFloat(),
+    var fallVy: Float = 0f,
+    var respawnTimer: Float = 0f,
+    var stoodOnThisFrame: Boolean = false
 )
 
 data class Particle(
@@ -157,27 +171,78 @@ class GameEngine(
     val floatingTexts = mutableListOf<FloatingText>()
     val bumpedBlocks = mutableListOf<BumpedBlock>()
 
+    // Interactive world state
+    val donutBlocks = mutableMapOf<Long, DonutBlockState>()
+    val springTimers = mutableMapOf<Long, Float>()
+    private val multiCoinHits = mutableMapOf<Long, Int>()
+    private val cannonCooldowns = mutableMapOf<Long, Float>()
+    private val pSwitchBrickSpots = mutableListOf<Pair<Int, Int>>()
+    private val pSwitchCoinSpots = mutableListOf<Pair<Int, Int>>()
+
     var score: Int = 0
     var coins: Int = 0
     var lives: Int = startingLives
     var timeRemaining: Float = 400f
     var cameraX: Float = 0f
+    var cameraMinX: Float = 0f
+    var cameraMaxX: Float = -1f
     var animClock: Float = 0f
     @Volatile var phase: GamePhase = GamePhase.PLAYING
     var phaseTimer: Float = 0f
     var flagSlideY: Float = 2.5f
     var bossDefeated: Boolean = false
 
+    // Rhythm Beat Blocks, P-Switch, Checkpoints, Star Coins, Warp Pipes, Speed Boost & Hype
+    var beatClock: Float = 0f
+    val beatPeriod: Float = 2.0f
+    val beatPhaseA: Boolean get() = ((beatClock / beatPeriod).toInt() % 2) == 0
+    val beatWarningFlash: Boolean get() = (beatClock % beatPeriod) >= (beatPeriod - 0.55f)
+    private var lastBeatTickIndex: Int = -1
+
+    var pSwitchTimer: Float = 0f
+    var speedBoostTimer: Float = 0f
+    var hypeFlashTimer: Float = 0f
+    var hypeComboDisplay: Int = 0
+
+    var checkpointActivated: Boolean = false
+    var checkpointTileX: Int = -1
+    var checkpointTileY: Int = -1
+
+    var collectedStarCoinsMask: Int = 0
+    var inBonusRoom: Boolean = false
+    @Volatile var activeWarpPrompt: WarpPipeDef? = null
+    @Volatile var pendingWarpTrigger: Boolean = false
+    private var warpCooldown: Float = 0f
+
     // Callbacks to Activity / UI
     var onHaptic: (() -> Unit)? = null
     var onStageCleared: ((levelIndex: Int, score: Int, hasNext: Boolean) -> Unit)? = null
     var onGameOver: ((score: Int) -> Unit)? = null
+    var onStarCoinCollected: ((levelIndex: Int, mask: Int) -> Unit)? = null
 
     private var stageClearNotified = false
     private var gameOverNotified = false
 
     init {
         loadLevel(0, resetScore = false, keepPower = false)
+    }
+
+    fun tileKey(tx: Int, ty: Int): Long = (tx.toLong() shl 16) or (ty.toLong() and 0xFFFFL)
+
+    fun isTileSolid(tx: Int, ty: Int): Boolean {
+        val tile = level.getTile(tx, ty)
+        return when (tile) {
+            TileType.BEAT_PINK -> beatPhaseA
+            TileType.BEAT_TEAL -> !beatPhaseA
+            TileType.DONUT -> !(donutBlocks[tileKey(tx, ty)]?.fallen ?: false)
+            else -> tile.solid
+        }
+    }
+
+    fun requestWarpPipeEntry() {
+        if (activeWarpPrompt != null && warpCooldown <= 0f) {
+            pendingWarpTrigger = true
+        }
     }
 
     fun loadLevel(index: Int, resetScore: Boolean = false, keepPower: Boolean = true) {
@@ -187,14 +252,18 @@ class GameEngine(
             score = 0
             coins = 0
         }
+        checkpointActivated = false
+        checkpointTileX = -1
+        checkpointTileY = -1
+        collectedStarCoinsMask = 0
         val preservedPower = if (keepPower) player.power else PowerState.SMALL
-        resetEntitiesForCurrentLevel(preservedPower)
+        resetEntitiesForCurrentLevel(preservedPower, useCheckpoint = false)
         if (enableAudio && !attractMode) {
             ChiptuneEngine.playMusic(level.musicTrack, forceRestart = true)
         }
     }
 
-    private fun resetEntitiesForCurrentLevel(initialPower: PowerState) {
+    private fun resetEntitiesForCurrentLevel(initialPower: PowerState, useCheckpoint: Boolean = false) {
         enemies.clear()
         powerUps.clear()
         projectiles.clear()
@@ -202,6 +271,41 @@ class GameEngine(
         particles.clear()
         floatingTexts.clear()
         bumpedBlocks.clear()
+        donutBlocks.clear()
+        springTimers.clear()
+        multiCoinHits.clear()
+        cannonCooldowns.clear()
+        pSwitchBrickSpots.clear()
+        pSwitchCoinSpots.clear()
+        pSwitchTimer = 0f
+        speedBoostTimer = 0f
+        hypeFlashTimer = 0f
+        hypeComboDisplay = 0
+        beatClock = 0f
+        lastBeatTickIndex = -1
+        inBonusRoom = false
+        activeWarpPrompt = null
+        pendingWarpTrigger = false
+        warpCooldown = 0f
+
+        // Remove already-collected Star Coins on respawn within the same stage
+        level.starCoinPositions.forEachIndexed { idx, (sx, sy) ->
+            if ((collectedStarCoinsMask and (1 shl idx)) != 0 && level.getTile(sx, sy) == TileType.STAR_COIN) {
+                level.setTile(sx, sy, TileType.EMPTY)
+            }
+        }
+
+        // Index interactive tiles (donut blocks, multi-coin bricks, bullet cannons)
+        for (ty in 0 until level.height) {
+            for (tx in 0 until level.width) {
+                when (level.getTile(tx, ty)) {
+                    TileType.DONUT -> donutBlocks[tileKey(tx, ty)] = DonutBlockState(tx, ty)
+                    TileType.MULTI_COIN_BRICK -> multiCoinHits[tileKey(tx, ty)] = 8
+                    TileType.CANNON -> cannonCooldowns[tileKey(tx, ty)] = 1.1f + (tx % 3) * 0.45f
+                    else -> Unit
+                }
+            }
+        }
 
         // Meiko's perk: starts every stage at least in Super form!
         val effectivePower = if (character.perk == CharacterPerk.POWER_STOMP_SHIELD && initialPower == PowerState.SMALL) {
@@ -210,9 +314,20 @@ class GameEngine(
             initialPower
         }
 
+        val spawnX = if (useCheckpoint && checkpointActivated && checkpointTileX > 0) {
+            checkpointTileX.toFloat()
+        } else {
+            level.spawnTileX.toFloat()
+        }
+        val spawnY = if (useCheckpoint && checkpointActivated && checkpointTileY > 0) {
+            checkpointTileY.toFloat()
+        } else {
+            level.spawnTileY.toFloat()
+        }
+
         player.apply {
-            x = level.spawnTileX.toFloat()
-            y = level.spawnTileY.toFloat() - (if (effectivePower != PowerState.SMALL) 0.45f else 0f)
+            x = spawnX
+            y = spawnY - (if (effectivePower != PowerState.SMALL) 0.45f else 0f)
             vx = 0f
             vy = 0f
             width = 0.72f
@@ -250,16 +365,17 @@ class GameEngine(
                 EnemyKind.DIVA_BOSS -> -2.4f
                 EnemyKind.BEAT_SHELL -> -2.2f
                 EnemyKind.GLITCH_BOT -> -1.9f
+                EnemyKind.SYNTH_BULLET -> -6.8f
             }
             // Center pipe flowers horizontally inside the 2-tile pipe (tileX .. tileX+2)
             // and anchor to the pipe top surface (spawn.tileY + 1).
-            val spawnX = if (isPlant) spawn.tileX + 0.55f else spawn.tileX.toFloat()
+            val eSpawnX = if (isPlant) spawn.tileX + 0.55f else spawn.tileX.toFloat()
             val pipeTopY = (spawn.tileY + 1).toFloat()
-            val spawnY = if (isPlant) pipeTopY + 0.12f else spawn.tileY.toFloat() - (h - 1f).coerceAtLeast(0f)
+            val eSpawnY = if (isPlant) pipeTopY + 0.12f else spawn.tileY.toFloat() - (h - 1f).coerceAtLeast(0f)
             enemies += EnemyEntity(
                 kind = spawn.kind,
-                x = spawnX,
-                y = spawnY,
+                x = eSpawnX,
+                y = eSpawnY,
                 vx = vx,
                 vy = 0f,
                 width = w,
@@ -273,8 +389,10 @@ class GameEngine(
             movingPlatforms += MovingPlatformEntity(mp)
         }
 
+        cameraMinX = 0f
+        cameraMaxX = level.mainPlayableWidth.toFloat()
+        cameraX = max(0f, spawnX - 6f)
         timeRemaining = level.timeLimitSec.toFloat()
-        cameraX = 0f
         phase = GamePhase.PLAYING
         phaseTimer = 0f
         flagSlideY = 2.8f
@@ -315,12 +433,23 @@ class GameEngine(
             }
         }
 
+        // Update interactive world systems (beat blocks, P-switch, donuts, springs, cannons)
+        updateInteractiveWorld(dt)
+
         // Update moving platforms first so player can ride them cleanly
         updateMovingPlatforms(dt)
 
         // Timers
         if (player.invulnTimer > 0f) player.invulnTimer = max(0f, player.invulnTimer - dt)
         if (player.fireCooldown > 0f) player.fireCooldown = max(0f, player.fireCooldown - dt)
+        if (speedBoostTimer > 0f) {
+            speedBoostTimer = max(0f, speedBoostTimer - dt)
+            if ((animClock * 24).toInt() % 2 == 0) {
+                spawnSparkle(player.x + player.width * 0.5f, player.y + player.height * 0.7f, Color.parseColor("#63FFF4"))
+            }
+        }
+        if (hypeFlashTimer > 0f) hypeFlashTimer = max(0f, hypeFlashTimer - dt)
+        if (warpCooldown > 0f) warpCooldown = max(0f, warpCooldown - dt)
         if (player.starTimer > 0f) {
             val prev = player.starTimer
             player.starTimer = max(0f, player.starTimer - dt)
@@ -332,7 +461,7 @@ class GameEngine(
             }
         }
 
-        // --- Horizontal Movement (Mario-style acceleration + sprint + skid) ---
+        // --- Horizontal Movement (Mario-style acceleration + sprint + speed pad + skid) ---
         val moveAxis = when {
             abs(input.analogX) > 0.15f -> input.analogX.coerceIn(-1f, 1f)
             input.left && !input.right -> -1f
@@ -342,7 +471,8 @@ class GameEngine(
 
         val sprinting = input.runOrFire
         val baseMaxSpeed = if (sprinting) 9.4f else 6.6f
-        val maxSpeed = baseMaxSpeed * character.speedMultiplier
+        val boostBonus = if (speedBoostTimer > 0f) 4.4f else 0f
+        val maxSpeed = baseMaxSpeed * character.speedMultiplier + boostBonus
         val tractionBonus = if (character.perk == CharacterPerk.TURBO_SPRINT) 1.35f else 1.0f
         val accel = (if (player.onGround) 28f else 18f) * tractionBonus
         val friction = (if (player.onGround) 24f else 4f) * tractionBonus
@@ -423,7 +553,7 @@ class GameEngine(
         player.fireHeldPrev = input.runOrFire
 
         // --- Move Player & Resolve Tile Collisions ---
-        movePlayerWithCollisions(dt)
+        movePlayerWithCollisions(dt, input.jump)
 
         // Walk animation cycle
         if (player.onGround && abs(player.vx) > 0.4f) {
@@ -442,17 +572,24 @@ class GameEngine(
             return
         }
 
-        // Check tile pickups (Coins, Flagpole, Axe Switch, Lava)
+        // Check tile pickups (Coins, Star Coins, P-Switch, Checkpoints, Speed Pads, Flagpole, Axe Switch, Lava)
         checkSpecialTiles()
+
+        // Check Warp Pipes (standing on golden/neon enterable pipe + Down / WARP button)
+        updateWarpPipes(input, viewportTilesWidth)
+
+        // Check spinning Laser Fire-Bars
+        updateLaserSpinners()
 
         // Update Power-Ups, Enemies, Projectiles
         updatePowerUps(dt)
         updateEnemies(dt)
         updateProjectiles(dt)
 
-        // Smooth Mario-style forward-leading camera (keeps player cleanly framed in open center)
-        val targetCam = (player.x - viewportTilesWidth * 0.40f)
-            .coerceIn(0f, max(0f, level.width - viewportTilesWidth))
+        // Smooth Mario-style forward-leading camera clamped to current room (Main Stage vs Secret Vault)
+        val maxCamBound = if (cameraMaxX > 0f) cameraMaxX else level.mainPlayableWidth.toFloat()
+        val camHi = max(cameraMinX, maxCamBound - viewportTilesWidth)
+        val targetCam = (player.x - viewportTilesWidth * 0.40f).coerceIn(cameraMinX, camHi)
         cameraX += (targetCam - cameraX) * min(1f, dt * 8f)
 
         // In attract mode, loop smoothly before flagpole
@@ -461,11 +598,248 @@ class GameEngine(
         }
     }
 
+    private fun updateInteractiveWorld(dt: Float) {
+        // 1. Rhythm Beat Blocks (Pink / Teal alternators)
+        val prevBeatPhase = beatPhaseA
+        beatClock += dt
+        val secInBeat = beatClock % beatPeriod
+        if (secInBeat >= beatPeriod - 0.55f) {
+            val tickStep = ((secInBeat - (beatPeriod - 0.55f)) / 0.18f).toInt()
+            val globalTick = (beatClock / beatPeriod).toInt() * 10 + tickStep
+            if (globalTick != lastBeatTickIndex) {
+                lastBeatTickIndex = globalTick
+                // Only play soft metronome tick if a beat block is near the player
+                val pCol = player.x.toInt()
+                var hasNearbyBeat = false
+                val c0 = max(0, pCol - 12)
+                val c1 = min(level.width - 1, pCol + 14)
+                outer@ for (ty in 0 until level.height) {
+                    for (tx in c0..c1) {
+                        val t = level.getTile(tx, ty)
+                        if (t == TileType.BEAT_PINK || t == TileType.BEAT_TEAL) {
+                            hasNearbyBeat = true
+                            break@outer
+                        }
+                    }
+                }
+                if (hasNearbyBeat) sfx(SfxType.BEAT_TICK)
+            }
+        }
+        if (prevBeatPhase != beatPhaseA) {
+            lastBeatTickIndex = -1
+        }
+
+        // 2. P-Switch ("REMIX Switch") countdown & restore
+        if (pSwitchTimer > 0f) {
+            pSwitchTimer = max(0f, pSwitchTimer - dt)
+            if (pSwitchTimer == 0f) {
+                endPSwitch()
+            }
+        }
+
+        // 3. Springboard compression animations
+        val spIter = springTimers.entries.iterator()
+        while (spIter.hasNext()) {
+            val entry = spIter.next()
+            entry.setValue(entry.value - dt)
+            if (entry.value <= 0f) spIter.remove()
+        }
+
+        // 4. Donut / Beat-Drop blocks
+        for (donut in donutBlocks.values) {
+            if (donut.fallen) {
+                donut.fallVy = (donut.fallVy + 24f * dt).coerceAtMost(14f)
+                donut.fallY += donut.fallVy * dt
+                donut.respawnTimer -= dt
+                if (donut.respawnTimer <= 0f) {
+                    donut.fallen = false
+                    donut.standTimer = 0f
+                    donut.fallY = donut.ty.toFloat()
+                    donut.fallVy = 0f
+                    spawnSparkle(donut.tx + 0.5f, donut.ty + 0.5f, Color.parseColor("#FFD54F"))
+                }
+            } else {
+                if (donut.stoodOnThisFrame) {
+                    donut.standTimer += dt
+                    if (donut.standTimer >= 0.55f) {
+                        donut.fallen = true
+                        donut.fallY = donut.ty.toFloat()
+                        donut.fallVy = 1.5f
+                        donut.respawnTimer = 3.2f
+                        sfx(SfxType.BLOCK_BUMP)
+                    }
+                } else {
+                    donut.standTimer = max(0f, donut.standTimer - dt * 2f)
+                }
+            }
+            donut.stoodOnThisFrame = false
+        }
+
+        // 5. Bullet-Speaker Cannons (skip in attract mode for smooth Start Screen loop)
+        if (!attractMode && cannonCooldowns.isNotEmpty()) {
+            for ((key, cd) in cannonCooldowns) {
+                val tx = (key shr 16).toInt()
+                val ty = (key and 0xFFFFL).toInt()
+                val dist = abs(player.x - tx)
+                // Don't fire when player is standing right on/next to the cannon or far away
+                if (dist < 3.2f || dist > 18f) continue
+                val nextCd = cd - dt
+                if (nextCd <= 0f) {
+                    cannonCooldowns[key] = 2.65f
+                    val dir = if (player.x < tx) -1f else 1f
+                    enemies += EnemyEntity(
+                        kind = EnemyKind.SYNTH_BULLET,
+                        x = tx + (if (dir > 0f) 0.9f else -0.85f),
+                        y = ty + 0.08f,
+                        vx = dir * 6.8f,
+                        vy = 0f,
+                        width = 0.90f,
+                        height = 0.80f,
+                        hp = 1,
+                        anchorY = ty.toFloat()
+                    )
+                    sfx(SfxType.CANNON_FIRE)
+                    spawnDust(tx + (if (dir > 0f) 1.0f else 0f), ty + 0.5f)
+                } else {
+                    cannonCooldowns[key] = nextCd
+                }
+            }
+        }
+    }
+
+    private fun activatePSwitch(tx: Int, ty: Int) {
+        level.setTile(tx, ty, TileType.EMPTY)
+        if (pSwitchTimer <= 0f) {
+            pSwitchBrickSpots.clear()
+            pSwitchCoinSpots.clear()
+            val minCol = if (inBonusRoom) cameraMinX.toInt() else 0
+            val maxCol = if (inBonusRoom) (cameraMaxX.toInt() - 1).coerceAtMost(level.width - 1) else (level.mainPlayableWidth - 1)
+            for (y in 0 until level.height) {
+                for (x in minCol..maxCol) {
+                    when (level.getTile(x, y)) {
+                        TileType.BRICK -> {
+                            pSwitchBrickSpots += x to y
+                            level.setTile(x, y, TileType.COIN)
+                        }
+                        TileType.COIN -> {
+                            pSwitchCoinSpots += x to y
+                            level.setTile(x, y, TileType.BRICK)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        pSwitchTimer = 8.5f
+        sfx(SfxType.P_SWITCH)
+        onHaptic?.invoke()
+        spawnSparkleBurst(tx + 0.5f, ty + 0.5f, Color.parseColor("#60A5FA"))
+        floatingTexts += FloatingText("★ REMIX P-SWITCH! ★", tx.toFloat(), ty - 0.6f, Color.parseColor("#63FFF4"), life = 1.2f)
+    }
+
+    private fun endPSwitch() {
+        for ((x, y) in pSwitchBrickSpots) {
+            if (level.getTile(x, y) == TileType.COIN) {
+                level.setTile(x, y, TileType.BRICK)
+            }
+        }
+        for ((x, y) in pSwitchCoinSpots) {
+            if (level.getTile(x, y) == TileType.BRICK) {
+                level.setTile(x, y, TileType.COIN)
+            }
+        }
+        pSwitchBrickSpots.clear()
+        pSwitchCoinSpots.clear()
+    }
+
+    private fun shatterCrackedBlock(tx: Int, ty: Int) {
+        if (level.getTile(tx, ty) != TileType.CRACKED_BLOCK) return
+        level.setTile(tx, ty, TileType.EMPTY)
+        addScore(150, tx + 0.5f, ty.toFloat())
+        addCoin(tx + 0.5f, ty - 0.4f)
+        sfx(SfxType.BRICK_BREAK)
+        onHaptic?.invoke()
+        spawnBrickShards(tx + 0.5f, ty + 0.5f)
+        spawnSparkleBurst(tx + 0.5f, ty + 0.5f, Color.parseColor("#FF4D8D"))
+    }
+
+    private fun updateWarpPipes(input: InputState, viewportTilesWidth: Float) {
+        if (attractMode || level.warpPipes.isEmpty()) {
+            activeWarpPrompt = null
+            pendingWarpTrigger = false
+            return
+        }
+        val pCenterX = player.x + player.width * 0.5f
+        val pBottom = player.y + player.height
+        val match = if (player.onGround && warpCooldown <= 0f) {
+            level.warpPipes.firstOrNull { wp ->
+                pCenterX >= wp.entryPipeX - 0.15f &&
+                    pCenterX <= wp.entryPipeX + 2.15f &&
+                    abs(pBottom - wp.entryPipeTopY.toFloat()) < 0.25f
+            }
+        } else {
+            null
+        }
+        activeWarpPrompt = match
+
+        if (match != null && (input.down || pendingWarpTrigger)) {
+            pendingWarpTrigger = false
+            warpCooldown = 0.65f
+            sfx(SfxType.PIPE_WARP)
+            onHaptic?.invoke()
+            spawnSparkleBurst(pCenterX, pBottom - 0.3f, Color.parseColor("#FFD54F"))
+
+            // Teleport diva into bonus room or back onto main stage!
+            player.x = match.destX
+            player.y = match.destY - player.height
+            player.vx = 0f
+            player.vy = if (match.isBonusExit) -6.5f else 0f
+            player.onGround = false
+            inBonusRoom = !match.isBonusExit
+
+            if (match.isBonusExit) {
+                cameraMinX = 0f
+                cameraMaxX = level.mainPlayableWidth.toFloat()
+            } else {
+                cameraMinX = match.destCamMinX
+                cameraMaxX = if (match.destCamMaxX > 0f) match.destCamMaxX else level.width.toFloat()
+            }
+            val camHi = max(cameraMinX, cameraMaxX - viewportTilesWidth)
+            cameraX = (player.x - viewportTilesWidth * 0.35f).coerceIn(cameraMinX, camHi)
+
+            spawnSparkleBurst(player.x + player.width * 0.5f, player.y + player.height * 0.5f, Color.parseColor("#63FFF4"))
+            val msg = if (inBonusRoom) "★ SECRET COIN VAULT! ★" else "★ BACK ON STAGE! ★"
+            floatingTexts += FloatingText(msg, player.x, player.y - 0.7f, Color.parseColor("#FFD54F"), life = 1.3f)
+        } else if (match == null) {
+            pendingWarpTrigger = false
+        }
+    }
+
+    private fun updateLaserSpinners() {
+        if (attractMode || level.laserSpinners.isEmpty()) return
+        for (sp in level.laserSpinners) {
+            if (abs(player.x - sp.pivotX) > 10f) continue
+            val angle = animClock * sp.speedRadPerSec + sp.startAngle
+            val cx = sp.pivotX + 0.5f
+            val cy = sp.pivotY + 0.5f
+            for (k in 1..sp.orbCount) {
+                val r = k * 0.62f
+                val ox = cx + cos(angle).toFloat() * r
+                val oy = cy + sin(angle).toFloat() * r
+                val orbHalf = 0.20f
+                if (overlaps(player.x + 0.08f, player.y + 0.08f, player.width - 0.16f, player.height - 0.14f, ox - orbHalf, oy - orbHalf, orbHalf * 2f, orbHalf * 2f)) {
+                    damagePlayer()
+                    return
+                }
+            }
+        }
+    }
+
     private fun buildAttractInput(): InputState {
         // Smart autonomous demo runner for the Start Screen background
         val lookX = (player.x + 1.6f).toInt().coerceIn(0, level.width - 1)
-        val groundAhead = level.getTile(lookX, 13).solid
-        val wallAhead = level.getTile(lookX, (player.y + player.height - 0.3f).toInt()).solid
+        val groundAhead = isTileSolid(lookX, 13)
+        val wallAhead = isTileSolid(lookX, (player.y + player.height - 0.3f).toInt())
         val enemyNear = enemies.any { it.alive && !it.squished && it.x > player.x && it.x - player.x < 2.8f }
         return InputState(
             right = true,
@@ -491,15 +865,17 @@ class GameEngine(
         sfx(SfxType.PROJECTILE)
     }
 
-    private fun movePlayerWithCollisions(dt: Float) {
+    private fun movePlayerWithCollisions(dt: Float, jumpHeld: Boolean) {
         // Horizontal pass
         player.x += player.vx * dt
-        if (player.x < 0.1f) {
-            player.x = 0.1f
+        val minBoundX = if (inBonusRoom) cameraMinX + 0.1f else 0.1f
+        val maxBoundX = if (inBonusRoom) (cameraMaxX - 0.2f) else (level.mainPlayableWidth - 0.2f)
+        if (player.x < minBoundX) {
+            player.x = minBoundX
             player.vx = 0f
         }
-        if (player.x + player.width > level.width - 0.2f) {
-            player.x = level.width - 0.2f - player.width
+        if (player.x + player.width > maxBoundX) {
+            player.x = maxBoundX - player.width
             player.vx = 0f
         }
 
@@ -509,25 +885,35 @@ class GameEngine(
         if (player.vx > 0f) {
             val rightCol = kotlin.math.floor(player.x + player.width).toInt()
             for (r in topRow..botRow) {
-                if (level.getTile(rightCol, r).solid) {
-                    player.x = rightCol - player.width - 0.001f
-                    player.vx = 0f
-                    break
+                if (isTileSolid(rightCol, r)) {
+                    if (player.starTimer > 0f && level.getTile(rightCol, r) == TileType.CRACKED_BLOCK) {
+                        shatterCrackedBlock(rightCol, r)
+                    } else {
+                        player.x = rightCol - player.width - 0.001f
+                        player.vx = 0f
+                        break
+                    }
                 }
             }
         } else if (player.vx < 0f) {
             val leftCol = kotlin.math.floor(player.x).toInt()
             for (r in topRow..botRow) {
-                if (level.getTile(leftCol, r).solid) {
-                    player.x = leftCol + 1f + 0.001f
-                    player.vx = 0f
-                    break
+                if (isTileSolid(leftCol, r)) {
+                    if (player.starTimer > 0f && level.getTile(leftCol, r) == TileType.CRACKED_BLOCK) {
+                        shatterCrackedBlock(leftCol, r)
+                    } else {
+                        player.x = leftCol + 1f + 0.001f
+                        player.vx = 0f
+                        break
+                    }
                 }
             }
         }
 
         // Vertical pass
+        val prevTop = player.y
         val prevBottom = player.y + player.height
+        val impactVy = player.vy
         player.y += player.vy * dt
         player.onGround = false
 
@@ -537,14 +923,43 @@ class GameEngine(
         if (player.vy >= 0f) {
             val footRow = kotlin.math.floor(player.y + player.height).toInt()
             var landed = false
+            var landedSpringCol = -1
             for (c in leftCol..rightCol) {
-                if (level.getTile(c, footRow).solid) {
+                if (isTileSolid(c, footRow)) {
+                    val t = level.getTile(c, footRow)
+                    if (t == TileType.SPRING) {
+                        landedSpringCol = c
+                    } else if (t == TileType.DONUT) {
+                        donutBlocks[tileKey(c, footRow)]?.stoodOnThisFrame = true
+                    } else if (t == TileType.CRACKED_BLOCK &&
+                        (character.perk == CharacterPerk.POWER_STOMP_SHIELD && impactVy > 9.5f || player.starTimer > 0f)
+                    ) {
+                        // MEIKO's Power Stomp shatters Cracked Bass-Blocks on heavy landing!
+                        shatterCrackedBlock(c, footRow)
+                        player.vy = -8.5f
+                        continue
+                    }
                     player.y = footRow - player.height
                     player.vy = 0f
                     player.onGround = true
                     landed = true
                     break
                 }
+            }
+
+            // Musical Drum Springboard launch!
+            if (landedSpringCol != -1) {
+                val launchVel = if (jumpHeld) -25.8f else -21.2f
+                player.vy = launchVel
+                player.onGround = false
+                player.coyoteTimer = 0f
+                player.jumpBufferTimer = 0f
+                player.airJumpsRemaining = character.maxAirJumps
+                springTimers[tileKey(landedSpringCol, footRow)] = 0.28f
+                sfx(SfxType.SPRING)
+                onHaptic?.invoke()
+                spawnSparkleBurst(landedSpringCol + 0.5f, footRow.toFloat(), Color.parseColor("#63FFF4"))
+                floatingTexts += FloatingText("BOING!", landedSpringCol + 0.2f, footRow - 0.6f, Color.parseColor("#FFD54F"), life = 0.65f)
             }
 
             // Moving platforms landing check (one-way top)
@@ -562,15 +977,24 @@ class GameEngine(
                 }
             }
         } else {
-            // Head bump check
+            // Head bump check (including Hidden Invisible Blocks when hit strictly from below!)
             val headRow = kotlin.math.floor(player.y).toInt()
             val centerCol = kotlin.math.floor(player.x + player.width * 0.5f).toInt()
+            fun isBumpableHeadTile(tx: Int, ty: Int): Boolean {
+                if (isTileSolid(tx, ty)) return true
+                val t = level.getTile(tx, ty)
+                if ((t == TileType.HIDDEN_ONE_UP || t == TileType.HIDDEN_COIN) && prevTop >= ty + 0.72f) {
+                    return true
+                }
+                return false
+            }
+
             var hitTileCol = -1
-            if (level.getTile(centerCol, headRow).solid) {
+            if (isBumpableHeadTile(centerCol, headRow)) {
                 hitTileCol = centerCol
             } else {
                 for (c in leftCol..rightCol) {
-                    if (level.getTile(c, headRow).solid) {
+                    if (isBumpableHeadTile(c, headRow)) {
                         hitTileCol = c
                         break
                     }
@@ -608,6 +1032,30 @@ class GameEngine(
                 bumpedBlocks += BumpedBlock(tx, ty)
                 spawnPowerUp(PowerUpKind.ONE_UP, tx, ty - 1)
             }
+            TileType.HIDDEN_ONE_UP -> {
+                level.setTile(tx, ty, TileType.USED)
+                bumpedBlocks += BumpedBlock(tx, ty)
+                spawnPowerUp(PowerUpKind.ONE_UP, tx, ty - 1)
+                floatingTexts += FloatingText("SECRET 1-UP!", tx.toFloat(), ty - 0.9f, Color.parseColor("#4ADE80"), life = 1.2f)
+            }
+            TileType.HIDDEN_COIN -> {
+                level.setTile(tx, ty, TileType.USED)
+                bumpedBlocks += BumpedBlock(tx, ty)
+                addCoin(tx + 0.5f, ty - 0.3f)
+                floatingTexts += FloatingText("SECRET!", tx.toFloat(), ty - 0.8f, Color.parseColor("#FFD54F"), life = 0.9f)
+            }
+            TileType.MULTI_COIN_BRICK -> {
+                val key = tileKey(tx, ty)
+                val remaining = (multiCoinHits[key] ?: 1) - 1
+                bumpedBlocks += BumpedBlock(tx, ty)
+                addCoin(tx + 0.5f, ty - 0.3f)
+                if (remaining <= 0) {
+                    multiCoinHits.remove(key)
+                    level.setTile(tx, ty, TileType.USED)
+                } else {
+                    multiCoinHits[key] = remaining
+                }
+            }
             TileType.BRICK -> {
                 if (player.power != PowerState.SMALL) {
                     level.setTile(tx, ty, TileType.EMPTY)
@@ -620,12 +1068,20 @@ class GameEngine(
                     sfx(SfxType.BLOCK_BUMP)
                 }
             }
+            TileType.CRACKED_BLOCK -> {
+                if (player.starTimer > 0f || character.perk == CharacterPerk.POWER_STOMP_SHIELD) {
+                    shatterCrackedBlock(tx, ty)
+                } else {
+                    bumpedBlocks += BumpedBlock(tx, ty)
+                    sfx(SfxType.BLOCK_BUMP)
+                }
+            }
             else -> sfx(SfxType.BLOCK_BUMP)
         }
 
         // Defeat any enemy standing right on top of the bumped block!
         for (e in enemies) {
-            if (e.alive && !e.squished && e.kind != EnemyKind.DIVA_BOSS && e.kind != EnemyKind.SPEAKER_PLANT) {
+            if (e.alive && !e.squished && e.kind != EnemyKind.DIVA_BOSS && e.kind != EnemyKind.SPEAKER_PLANT && e.kind != EnemyKind.SYNTH_BULLET) {
                 val ex = e.x + e.width * 0.5f
                 if (ex >= tx - 0.2f && ex <= tx + 1.2f && abs((e.y + e.height) - ty) < 0.45f) {
                     e.alive = false
@@ -670,6 +1126,46 @@ class GameEngine(
                     TileType.COIN -> {
                         level.setTile(tx, ty, TileType.EMPTY)
                         addCoin(tx + 0.5f, ty + 0.3f)
+                    }
+                    TileType.STAR_COIN -> {
+                        level.setTile(tx, ty, TileType.EMPTY)
+                        val idx = level.starCoinPositions.indexOfFirst { it.first == tx && it.second == ty }
+                            .takeIf { it >= 0 } ?: Integer.bitCount(collectedStarCoinsMask).coerceAtMost(2)
+                        collectedStarCoinsMask = collectedStarCoinsMask or (1 shl idx)
+                        addScore(1000)
+                        sfx(SfxType.STAR_COIN)
+                        onHaptic?.invoke()
+                        hypeFlashTimer = 0.7f
+                        spawnSparkleBurst(tx + 0.5f, ty + 0.5f, Color.parseColor("#FFD54F"))
+                        floatingTexts += FloatingText("★ STAR NOTE #${idx + 1}! ★", tx - 0.3f, ty - 0.4f, Color.parseColor("#FFD54F"), life = 1.3f)
+                        onStarCoinCollected?.invoke(levelIndex, collectedStarCoinsMask)
+                    }
+                    TileType.P_SWITCH -> {
+                        activatePSwitch(tx, ty)
+                    }
+                    TileType.CHECKPOINT -> {
+                        if (!checkpointActivated && !attractMode) {
+                            checkpointActivated = true
+                            checkpointTileX = tx
+                            checkpointTileY = ty
+                            addScore(500)
+                            sfx(SfxType.CHECKPOINT)
+                            onHaptic?.invoke()
+                            hypeFlashTimer = 0.8f
+                            spawnSparkleBurst(tx + 0.5f, ty + 0.3f, character.hairColor)
+                            floatingTexts += FloatingText("★ CHECKPOINT! ★", tx - 0.5f, ty - 0.8f, character.hairColor, life = 1.35f)
+                        }
+                    }
+                    TileType.SPEED_PAD -> {
+                        val wasBoosted = speedBoostTimer > 0.35f
+                        speedBoostTimer = 0.90f
+                        val dir = if (player.facingRight) 1f else -1f
+                        player.vx = dir * max(13.8f, abs(player.vx))
+                        if (!wasBoosted) {
+                            sfx(SfxType.SPEED_BOOST)
+                            spawnSparkleBurst(tx + 0.5f, ty + 0.5f, Color.parseColor("#63FFF4"))
+                            floatingTexts += FloatingText("BOOST >>", tx.toFloat(), ty - 0.5f, Color.parseColor("#63FFF4"), life = 0.7f)
+                        }
                     }
                     TileType.LAVA -> {
                         if (!attractMode) {
@@ -729,8 +1225,9 @@ class GameEngine(
             if (!hasNext) phase = GamePhase.ALL_CLEAR
             onStageCleared?.invoke(levelIndex, score, hasNext)
         }
+        val maxCamBound = level.mainPlayableWidth.toFloat()
         val targetCam = (player.x - viewportTilesWidth * 0.36f)
-            .coerceIn(0f, max(0f, level.width - viewportTilesWidth))
+            .coerceIn(0f, max(0f, maxCamBound - viewportTilesWidth))
         cameraX += (targetCam - cameraX) * min(1f, dt * 5f)
     }
 
@@ -759,12 +1256,12 @@ class GameEngine(
                 p.x += p.vx * dt
                 val col = kotlin.math.floor(if (p.vx > 0) p.x + 0.85f else p.x).toInt()
                 val row = kotlin.math.floor(p.y + 0.5f).toInt()
-                if (level.getTile(col, row).solid) p.vx = -p.vx
+                if (isTileSolid(col, row)) p.vx = -p.vx
 
                 p.y += p.vy * dt
                 val footRow = kotlin.math.floor(p.y + 0.86f).toInt()
                 val midCol = kotlin.math.floor(p.x + 0.43f).toInt()
-                if (level.getTile(midCol, footRow).solid) {
+                if (isTileSolid(midCol, footRow)) {
                     p.y = footRow - 0.86f
                     p.vy = if (p.kind == PowerUpKind.STAR) -10.2f else 0f
                 }
@@ -832,7 +1329,10 @@ class GameEngine(
             }
 
             // Activate enemies within camera proximity
-            if (abs(e.x - player.x) > 22f) continue
+            if (abs(e.x - player.x) > 22f) {
+                if (e.kind == EnemyKind.SYNTH_BULLET) e.alive = false
+                continue
+            }
 
             if (e.kind == EnemyKind.SPEAKER_PLANT) {
                 // Authentic Mario Piranha Plant cycle:
@@ -866,6 +1366,17 @@ class GameEngine(
             } else {
                 e.aiTimer += dt
                 when (e.kind) {
+                    EnemyKind.SYNTH_BULLET -> {
+                        // Bullet-Speaker synth rocket flies straight across gaps ignoring gravity!
+                        e.x += e.vx * dt
+                        if ((animClock * 20).toInt() % 3 == 0) {
+                            spawnSparkle(e.x + (if (e.vx > 0f) 0f else e.width), e.y + e.height * 0.5f, Color.parseColor("#FF4D8D"))
+                        }
+                        if (e.x < -2f || e.x > level.width + 2f) {
+                            e.alive = false
+                            continue
+                        }
+                    }
                     EnemyKind.DIVA_BOSS -> {
                         // Patrol bridge, hop periodically, and fire purple synth bolts!
                         e.x += e.vx * dt
@@ -899,7 +1410,10 @@ class GameEngine(
                         val nextX = e.x + e.vx * dt
                         val checkCol = kotlin.math.floor(if (e.vx > 0) nextX + e.width else nextX).toInt()
                         val bodyRow = kotlin.math.floor(e.y + e.height * 0.5f).toInt()
-                        if (level.getTile(checkCol, bodyRow).solid) {
+                        if (isTileSolid(checkCol, bodyRow)) {
+                            if (e.inShell && e.shellMoving && level.getTile(checkCol, bodyRow) == TileType.CRACKED_BLOCK) {
+                                shatterCrackedBlock(checkCol, bodyRow)
+                            }
                             e.vx = -e.vx
                         } else {
                             e.x = nextX
@@ -908,18 +1422,19 @@ class GameEngine(
                         e.y += e.vy * dt
                         val footRow = kotlin.math.floor(e.y + e.height).toInt()
                         val midCol = kotlin.math.floor(e.x + e.width * 0.5f).toInt()
-                        if (level.getTile(midCol, footRow).solid) {
+                        if (isTileSolid(midCol, footRow)) {
                             e.y = footRow - e.height
                             e.vy = 0f
                         }
 
-                        // Moving Beat-Shell knocks out other enemies in its path!
+                        // Moving Beat-Shell bowls through other enemies with escalating Crowd Hype Combos!
                         if (e.inShell && e.shellMoving) {
                             for (other in enemies) {
                                 if (other !== e && other.alive && !other.squished && other.kind != EnemyKind.DIVA_BOSS && !isEnemyHiddenInPipe(other)) {
                                     if (overlaps(e.x, e.y, e.width, e.height, other.x, other.y, other.width, other.height)) {
                                         other.alive = false
-                                        addScore(200, other.x, other.y)
+                                        e.shellKills++
+                                        awardHypeCombo(e.shellKills + 1, other.x, other.y)
                                         sfx(SfxType.STOMP)
                                         spawnSparkleBurst(other.x + 0.4f, other.y + 0.4f, Color.parseColor("#39C5BB"))
                                     }
@@ -947,6 +1462,29 @@ class GameEngine(
         enemies.removeAll { !it.alive }
     }
 
+    private fun awardHypeCombo(comboCount: Int, fx: Float, fy: Float) {
+        val pts = when (comboCount) {
+            1 -> 100
+            2 -> 200
+            3 -> 400
+            4 -> 800
+            5 -> 1000
+            else -> 2000
+        }
+        addScore(pts, fx, fy)
+        if (comboCount >= 2) {
+            hypeComboDisplay = comboCount
+            hypeFlashTimer = 0.75f
+            val label = if (comboCount >= 5) "★ ENCORE x$comboCount! ★" else "HYPE x$comboCount!"
+            floatingTexts += FloatingText(label, fx, fy - 0.55f, Color.parseColor("#63FFF4"), life = 1.0f)
+        }
+        if (comboCount == 6) {
+            lives++
+            floatingTexts += FloatingText("1-UP COMBO!", fx, fy - 1.05f, Color.parseColor("#4ADE80"), life = 1.25f)
+            sfx(SfxType.ONE_UP)
+        }
+    }
+
     private fun handlePlayerEnemyCollision(e: EnemyEntity) {
         if (player.starTimer > 0f && e.kind != EnemyKind.DIVA_BOSS) {
             e.alive = false
@@ -957,37 +1495,43 @@ class GameEngine(
         }
 
         val playerBottom = player.y + player.height
-        val stomping = player.vy > 0.2f && (playerBottom - e.y) < (e.height * 0.62f) && e.kind != EnemyKind.SPEAKER_PLANT
+        val stomping = player.vy > 0.2f && (playerBottom - e.y) < (e.height * 0.65f) && e.kind != EnemyKind.SPEAKER_PLANT
 
         if (stomping) {
-            val bounceBoost = if (character.perk == CharacterPerk.SUPER_HIGH_JUMP) -13.2f else -10.5f
-            player.vy = bounceBoost
-            player.stompCombo++
-            val pts = when (player.stompCombo) {
-                1 -> 100
-                2 -> 200
-                3 -> 400
-                4 -> 800
-                else -> 1000
+            val bounceBoost = when {
+                e.kind == EnemyKind.SYNTH_BULLET -> -14.8f // High sky-bounce off Synth Rockets!
+                character.perk == CharacterPerk.SUPER_HIGH_JUMP -> -13.2f
+                else -> -10.5f
             }
+            player.vy = bounceBoost
+            player.airJumpsRemaining = character.maxAirJumps
+            player.stompCombo++
 
             when (e.kind) {
                 EnemyKind.GLITCH_BOT -> {
                     e.squished = true
                     e.squishTimer = 0.35f
                     e.vx = 0f
-                    addScore(pts, e.x, e.y)
+                    awardHypeCombo(player.stompCombo, e.x, e.y)
                     sfx(SfxType.STOMP)
+                }
+                EnemyKind.SYNTH_BULLET -> {
+                    e.alive = false
+                    awardHypeCombo(player.stompCombo + 1, e.x, e.y)
+                    sfx(SfxType.STOMP)
+                    spawnSparkleBurst(e.x + 0.45f, e.y + 0.4f, Color.parseColor("#FFD54F"))
                 }
                 EnemyKind.BEAT_SHELL -> {
                     if (!e.inShell) {
                         e.inShell = true
                         e.shellMoving = false
+                        e.shellKills = 0
                         e.vx = 0f
-                        addScore(pts, e.x, e.y)
+                        awardHypeCombo(player.stompCombo, e.x, e.y)
                         sfx(SfxType.STOMP)
                     } else if (!e.shellMoving) {
                         e.shellMoving = true
+                        e.shellKills = 0
                         e.vx = if (player.x < e.x) 10.5f else -10.5f
                         sfx(SfxType.SHELL_KICK)
                     } else {
@@ -1010,7 +1554,7 @@ class GameEngine(
                 EnemyKind.SPEAKER_PLANT -> Unit
             }
 
-            // Meiko's Power Stomp Shockwave clears nearby small enemies!
+            // Meiko's Power Stomp Shockwave clears nearby small enemies AND shatters nearby Cracked Blocks!
             if (character.perk == CharacterPerk.POWER_STOMP_SHIELD) {
                 spawnSparkleBurst(player.x + 0.4f, player.y + player.height, Color.parseColor("#FF4D4D"))
                 for (other in enemies) {
@@ -1019,6 +1563,15 @@ class GameEngine(
                     ) {
                         other.alive = false
                         addScore(200, other.x, other.y)
+                    }
+                }
+                val cx = e.x.toInt()
+                val cy = (e.y + e.height).toInt()
+                for (tx in (cx - 2)..(cx + 2)) {
+                    for (ty in (cy - 1)..(cy + 1)) {
+                        if (level.getTile(tx, ty) == TileType.CRACKED_BLOCK) {
+                            shatterCrackedBlock(tx, ty)
+                        }
                     }
                 }
             }
@@ -1030,6 +1583,7 @@ class GameEngine(
         // Kicking a stationary shell from the side
         if (e.kind == EnemyKind.BEAT_SHELL && e.inShell && !e.shellMoving) {
             e.shellMoving = true
+            e.shellKills = 0
             e.vx = if (player.x < e.x) 10.5f else -10.5f
             e.x += if (e.vx > 0) 0.3f else -0.3f
             sfx(SfxType.SHELL_KICK)
@@ -1055,7 +1609,10 @@ class GameEngine(
                 pr.x += pr.vx * dt
                 val wallCol = kotlin.math.floor(pr.x + (if (pr.vx > 0) 0.35f else 0f)).toInt()
                 val midRow = kotlin.math.floor(pr.y + 0.18f).toInt()
-                if (level.getTile(wallCol, midRow).solid) {
+                if (isTileSolid(wallCol, midRow)) {
+                    if (level.getTile(wallCol, midRow) == TileType.CRACKED_BLOCK) {
+                        shatterCrackedBlock(wallCol, midRow)
+                    }
                     pr.alive = false
                     spawnSparkleBurst(pr.x, pr.y, pr.color)
                     continue
@@ -1064,7 +1621,7 @@ class GameEngine(
                 pr.y += pr.vy * dt
                 val footRow = kotlin.math.floor(pr.y + 0.35f).toInt()
                 val col = kotlin.math.floor(pr.x + 0.18f).toInt()
-                if (level.getTile(col, footRow).solid) {
+                if (isTileSolid(col, footRow)) {
                     pr.y = footRow - 0.36f
                     pr.vy = -7.6f
                     pr.bounces++
@@ -1137,9 +1694,9 @@ class GameEngine(
         val waitSec = if (lives <= 0) 0.95f else 1.45f
         if (phaseTimer > waitSec) {
             if (lives > 0) {
-                // Reload current stage fresh
+                // Reload current stage fresh, respawning at Checkpoint if activated!
                 level = LevelLibrary.buildLevel(levelIndex)
-                resetEntitiesForCurrentLevel(PowerState.SMALL)
+                resetEntitiesForCurrentLevel(PowerState.SMALL, useCheckpoint = checkpointActivated)
                 if (enableAudio) ChiptuneEngine.playMusic(level.musicTrack, forceRestart = true)
             } else {
                 phase = GamePhase.GAME_OVER

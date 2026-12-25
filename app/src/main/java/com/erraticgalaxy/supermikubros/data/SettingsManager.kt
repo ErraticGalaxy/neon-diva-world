@@ -122,12 +122,27 @@ class SettingsManager(context: Context) {
         highScore = score
     }
 
+    fun getStarCoinsMask(levelIndex: Int): Int =
+        prefs.getInt("${KEY_LEVEL_STARS}_$levelIndex", 0) and 0b111
+
+    fun recordStarCoinsMask(levelIndex: Int, mask: Int) {
+        val merged = (getStarCoinsMask(levelIndex) or mask) and 0b111
+        prefs.edit().putInt("${KEY_LEVEL_STARS}_$levelIndex", merged).apply()
+    }
+
+    fun getStarCoinCount(levelIndex: Int): Int =
+        Integer.bitCount(getStarCoinsMask(levelIndex))
+
+    fun getTotalStarCoins(): Int =
+        (0 until 4).sumOf { getStarCoinCount(it) }
+
     fun resetProgress() {
         val editor = prefs.edit()
         editor.putInt(KEY_HIGH_SCORE, 0)
         for (i in 0..7) {
             editor.remove("${KEY_LEVEL_CLEARED}_$i")
             editor.remove("${KEY_LEVEL_SCORE}_$i")
+            editor.remove("${KEY_LEVEL_STARS}_$i")
         }
         editor.apply()
     }
@@ -151,5 +166,6 @@ class SettingsManager(context: Context) {
         private const val KEY_HIGH_SCORE = "high_score"
         private const val KEY_LEVEL_CLEARED = "level_cleared"
         private const val KEY_LEVEL_SCORE = "level_score"
+        private const val KEY_LEVEL_STARS = "level_star_coins"
     }
 }

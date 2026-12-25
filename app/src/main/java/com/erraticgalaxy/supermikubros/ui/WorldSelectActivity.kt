@@ -86,6 +86,10 @@ class WorldSelectActivity : AppCompatActivity() {
         }
         val cleared = settings.isLevelCleared(meta.index)
         val best = settings.getBestScoreForLevel(meta.index)
+        val starMask = settings.getStarCoinsMask(meta.index)
+        val starDisplay = (0..2).joinToString(" ") { bit ->
+            if ((starMask and (1 shl bit)) != 0) "★" else "☆"
+        }
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -109,8 +113,14 @@ class WorldSelectActivity : AppCompatActivity() {
             titleRow.addView(RetroUi.retroTitle(context, "WORLD ${meta.worldCode}", 15f, accent).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
+            titleRow.addView(RetroUi.pillBadge(context, starDisplay, RetroUi.GOLD, 10f).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = RetroUi.dp(context, if (cleared) 5f else 0f) }
+            })
             if (cleared) {
-                titleRow.addView(RetroUi.pillBadge(context, "★ CLEARED", RetroUi.GOLD, 9f))
+                titleRow.addView(RetroUi.pillBadge(context, "CLEARED", Color.parseColor("#4ADE80"), 9f))
             }
             addView(titleRow)
 

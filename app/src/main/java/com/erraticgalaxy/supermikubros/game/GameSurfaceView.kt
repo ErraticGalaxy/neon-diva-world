@@ -59,6 +59,7 @@ class GameSurfaceView @JvmOverloads constructor(
     private val jumpBtn = RectF()
     private val runBtn = RectF()
     private val pauseBtn = RectF()
+    private val warpBtn = RectF()
     private var analogCenterX = 0f
     private var analogCenterY = 0f
     private var analogRadius = 90f
@@ -208,6 +209,12 @@ class GameSurfaceView @JvmOverloads constructor(
         // Comfortable top-right Pause button
         val topPad = safeClamp(10f * density, 4f, h * 0.03f)
         pauseBtn.set(w - m.marginX - m.pauseSize, topPad, w - m.marginX, topPad + m.pauseSize)
+
+        // Contextual center-bottom Warp Pipe button (only shown when standing on a golden warp pipe!)
+        val warpW = safeClamp(116f * density, 84f, w * 0.24f)
+        val warpH = safeClamp(52f * density, 40f, m.dpadH * 0.85f)
+        val warpCx = w * 0.5f
+        warpBtn.set(warpCx - warpW * 0.5f, bottomY - warpH, warpCx + warpW * 0.5f, bottomY)
     }
 
     data class ControlMetrics(
@@ -356,6 +363,7 @@ class GameSurfaceView @JvmOverloads constructor(
         combinedInput.right = touchInput.right || keyInput.right
         combinedInput.jump = touchInput.jump || keyInput.jump
         combinedInput.runOrFire = touchInput.runOrFire || keyInput.runOrFire
+        combinedInput.down = touchInput.down || keyInput.down
         combinedInput.analogX = if (abs(touchInput.analogX) > 0.1f) touchInput.analogX else keyInput.analogX
     }
 
@@ -377,8 +385,15 @@ class GameSurfaceView @JvmOverloads constructor(
         canvas.save()
         canvas.clipRect(0f, 0f, w, worldH)
 
-        // 1. Parallax 16-bit Background
+        // 1. Parallax 16-bit Background (with Concert Hype Spotlight burst on combos/checkpoints!)
         drawParallaxBackground(canvas, w, worldH, tilePx, theme)
+        if (engine.hypeFlashTimer > 0f) {
+            val alpha = (engine.hypeFlashTimer * 65f).toInt().coerceIn(0, 55)
+            shapePaint.color = engine.character.hairColor
+            shapePaint.alpha = alpha
+            canvas.drawRect(0f, 0f, w, worldH, shapePaint)
+            shapePaint.alpha = 255
+        }
 
         // 1b. Behind-Tile Entities: Pipe Flowers (SPEAKER_PLANT) & emerging Power-Ups
         // Drawn BEFORE pipes & ?-blocks so flowers slide cleanly INTO/OUT OF pipe mouths!
@@ -410,13 +425,14 @@ class GameSurfaceView @JvmOverloads constructor(
         // 2. Tilemap (drawn ON TOP of pipe flowers & emerging power-ups for authentic masking!)
         val startCol = max(0, kotlin.math.floor(engine.cameraX).toInt() - 1)
         val endCol = min(engine.level.width - 1, kotlin.math.ceil(engine.cameraX + w / tilePx).toInt() + 1)
+        val beatWarnBlink = engine.beatWarningFlash && ((engine.animClock * 16f).toInt() % 2 == 0)
 
         for (ty in 0 until engine.level.height) {
             for (tx in startCol..endCol) {
                 val tile = engine.level.getTile(tx, ty)
-                if (tile == TileType.EMPTY) continue
+                if (tile == TileType.EMPTY || tile == TileType.HIDDEN_ONE_UP || tile == TileType.HIDDEN_COIN) continue
 
-                val screenX = tx * tilePx - camPx
+                var screenX = tx * tilePx - camPx
                 var screenY = ty * tilePx
 
                 // Bump bounce offset
@@ -425,23 +441,98 @@ class GameSurfaceView @JvmOverloads constructor(
                     screenY -= sin((bump.timer / 0.16f) * Math.PI).toFloat() * tilePx * 0.28f
                 }
 
+                // Donut block shake & fall offset
+                if (tile == TileType.DONUT) {
+                    val dState = engine.donutBlocks[engine.tileKey(tx, ty)]
+                    if (dState != null) {
+                        if (dState.fallen) {
+                            screenY = dState.fallY * tilePx
+                            if (screenY > worldH + tilePx) continue
+                        } else if (dState.standTimer > 0f) {
+                            screenX += sin(engine.animClock * 58.0).toFloat() * tilePx * 0.08f
+                        }
+                    }
+                }
+
                 dstRect.set(screenX, screenY, screenX + tilePx + 0.5f, screenY + tilePx + 0.5f)
 
                 when (tile) {
                     TileType.GROUND -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("GROUND", theme), dstRect)
-                    TileType.BRICK -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRICK", theme), dstRect)
+                    TileType.BRICK, TileType.MULTI_COIN_BRICK ->
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRICK", theme), dstRect)
                     TileType.Q_COIN, TileType.Q_POWER, TileType.Q_STAR, TileType.Q_ONE_UP ->
                         PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("QBLOCK", theme, animFrame), dstRect)
                     TileType.USED -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("USED", theme), dstRect)
                     TileType.HARD -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("HARD", theme), dstRect)
-                    TileType.PIPE_TL -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_TL", theme), dstRect)
-                    TileType.PIPE_TR -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_TR", theme), dstRect)
+                    TileType.PIPE_TL -> {
+                        val isWarp = engine.level.warpPipes.any { it.entryPipeX == tx && it.entryPipeTopY == ty }
+                        val key = if (isWarp) "WARP_PIPE_TL" else "PIPE_TL"
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame / 2), dstRect)
+                    }
+                    TileType.PIPE_TR -> {
+                        val isWarp = engine.level.warpPipes.any { it.entryPipeX + 1 == tx && it.entryPipeTopY == ty }
+                        val key = if (isWarp) "WARP_PIPE_TR" else "PIPE_TR"
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame / 2), dstRect)
+                    }
                     TileType.PIPE_BL -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_BL", theme), dstRect)
                     TileType.PIPE_BR -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("PIPE_BR", theme), dstRect)
                     TileType.BRIDGE -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("BRIDGE", theme), dstRect)
                     TileType.LAVA -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("LAVA", theme, animFrame), dstRect)
                     TileType.COIN -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("COIN", theme, animFrame), dstRect)
                     TileType.AXE_SWITCH -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("AXE", theme, animFrame), dstRect)
+                    TileType.SPRING -> {
+                        val compressed = (engine.springTimers[engine.tileKey(tx, ty)] ?: 0f) > 0f
+                        PixelArtSprites.drawScaled(
+                            canvas,
+                            PixelArtSprites.getTile(if (compressed) "SPRING_COMP" else "SPRING", theme),
+                            dstRect
+                        )
+                    }
+                    TileType.DONUT -> {
+                        val dState = engine.donutBlocks[engine.tileKey(tx, ty)]
+                        val shakeFrame = if (dState != null && dState.standTimer > 0f) 1 else 0
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("DONUT", theme, shakeFrame), dstRect)
+                    }
+                    TileType.P_SWITCH -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("P_SWITCH", theme, animFrame / 2), dstRect)
+                    TileType.CHECKPOINT -> {
+                        val lit = engine.checkpointActivated && engine.checkpointTileX == tx && engine.checkpointTileY == ty
+                        if (lit) {
+                            // Vertical concert spotlight beam over lit mic stand!
+                            shapePaint.color = engine.character.hairColor
+                            shapePaint.alpha = 46
+                            canvas.drawRect(screenX + tilePx * 0.15f, 0f, screenX + tilePx * 0.85f, screenY + tilePx, shapePaint)
+                            shapePaint.alpha = 255
+                        }
+                        PixelArtSprites.drawScaled(
+                            canvas,
+                            PixelArtSprites.getTile(if (lit) "CHECKPOINT_ON" else "CHECKPOINT_OFF", theme, animFrame / 2),
+                            dstRect
+                        )
+                    }
+                    TileType.STAR_COIN -> {
+                        // Oversized gleaming Golden Star Note with soft halo!
+                        val bob = sin(engine.animClock * 4.5 + tx).toFloat() * tilePx * 0.12f
+                        shapePaint.color = Color.argb(75, 255, 213, 79)
+                        canvas.drawCircle(screenX + tilePx * 0.5f, screenY + tilePx * 0.5f + bob, tilePx * 0.68f, shapePaint)
+                        dstRect.set(
+                            screenX - tilePx * 0.12f,
+                            screenY - tilePx * 0.12f + bob,
+                            screenX + tilePx * 1.12f,
+                            screenY + tilePx * 1.12f + bob
+                        )
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("STAR_COIN", theme, animFrame), dstRect)
+                    }
+                    TileType.BEAT_PINK -> {
+                        val key = if (engine.beatPhaseA) "BEAT_PINK_ON" else "BEAT_PINK_OFF"
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, if (beatWarnBlink) 1 else 0), dstRect)
+                    }
+                    TileType.BEAT_TEAL -> {
+                        val key = if (!engine.beatPhaseA) "BEAT_TEAL_ON" else "BEAT_TEAL_OFF"
+                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, if (beatWarnBlink) 1 else 0), dstRect)
+                    }
+                    TileType.CRACKED_BLOCK -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("CRACKED_BLOCK", theme), dstRect)
+                    TileType.SPEED_PAD -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("SPEED_PAD", theme, animFrame), dstRect)
+                    TileType.CANNON -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("CANNON", theme), dstRect)
                     TileType.FLAGPOLE -> {
                         shapePaint.color = Color.parseColor("#E2E8F0")
                         canvas.drawRect(screenX + tilePx * 0.44f, screenY, screenX + tilePx * 0.56f, screenY + tilePx, shapePaint)
@@ -458,8 +549,48 @@ class GameSurfaceView @JvmOverloads constructor(
                         shapePaint.color = Color.WHITE
                         canvas.drawRect(screenX - tilePx * 0.75f, flagTopPx + tilePx * 0.2f, screenX - tilePx * 0.25f, flagTopPx + tilePx * 0.6f, shapePaint)
                     }
-                    TileType.EMPTY -> Unit
+                    TileType.EMPTY, TileType.HIDDEN_ONE_UP, TileType.HIDDEN_COIN -> Unit
                 }
+            }
+        }
+
+        // 2b. Floating golden arrow indicator above enterable Warp Pipes!
+        for (wp in engine.level.warpPipes) {
+            val wx = (wp.entryPipeX + 1f) * tilePx - camPx
+            if (wx < -tilePx * 2f || wx > w + tilePx * 2f) continue
+            val isStanding = engine.activeWarpPrompt === wp
+            val bob = sin(engine.animClock * 6.0).toFloat() * tilePx * 0.14f
+            val wy = (wp.entryPipeTopY - 0.55f) * tilePx + bob
+            hudPaint.textAlign = Paint.Align.CENTER
+            hudPaint.textSize = tilePx * (if (isStanding) 0.50f else 0.36f)
+            hudShadowPaint.textSize = hudPaint.textSize
+            val label = if (isStanding) (if (wp.isBonusExit) "▼ EXIT" else "▼ WARP") else "▼"
+            canvas.drawText(label, wx + 2f, wy + 2f, hudShadowPaint)
+            hudPaint.color = if (isStanding) Color.parseColor("#63FFF4") else Color.parseColor("#FFD54F")
+            canvas.drawText(label, wx, wy, hudPaint)
+            hudPaint.textAlign = Paint.Align.LEFT
+            hudPaint.color = Color.WHITE
+        }
+
+        // 2c. Spinning Laser Fire-Bars (Castle & Cavern hazards!)
+        for (sp in engine.level.laserSpinners) {
+            val cx = (sp.pivotX + 0.5f) * tilePx - camPx
+            if (cx < -tilePx * 6f || cx > w + tilePx * 6f) continue
+            val cy = (sp.pivotY + 0.5f) * tilePx
+            val angle = engine.animClock * sp.speedRadPerSec + sp.startAngle
+            // Center glowing hub
+            shapePaint.color = Color.parseColor("#FFD54F")
+            canvas.drawCircle(cx, cy, tilePx * 0.24f, shapePaint)
+            for (k in 1..sp.orbCount) {
+                val r = k * 0.62f * tilePx
+                val ox = cx + cos(angle).toFloat() * r
+                val oy = cy + sin(angle).toFloat() * r
+                shapePaint.color = Color.argb(120, 255, 46, 122)
+                canvas.drawCircle(ox, oy, tilePx * 0.34f, shapePaint)
+                shapePaint.color = if ((animFrame + k) % 2 == 0) Color.parseColor("#FF2E7A") else Color.parseColor("#FF9800")
+                canvas.drawCircle(ox, oy, tilePx * 0.23f, shapePaint)
+                shapePaint.color = Color.WHITE
+                canvas.drawCircle(ox, oy, tilePx * 0.10f, shapePaint)
             }
         }
 
@@ -496,7 +627,7 @@ class GameSurfaceView @JvmOverloads constructor(
             PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame), dstRect)
         }
 
-        // 5. Foreground Enemies (Glitch-Bots, Beat-Shells, Boss)
+        // 5. Foreground Enemies (Glitch-Bots, Beat-Shells, Synth Bullets, Boss)
         for (e in engine.enemies) {
             if (e.kind == EnemyKind.SPEAKER_PLANT) continue
             val sx = e.x * tilePx - camPx
@@ -506,6 +637,7 @@ class GameSurfaceView @JvmOverloads constructor(
                 EnemyKind.GLITCH_BOT -> if (e.squished) "ENEMY_GLITCH_FLAT" else "ENEMY_GLITCH"
                 EnemyKind.BEAT_SHELL -> if (e.inShell) "ENEMY_SHELL_TUCK" else "ENEMY_SHELL"
                 EnemyKind.SPEAKER_PLANT -> "ENEMY_SPEAKER"
+                EnemyKind.SYNTH_BULLET -> if (e.vx >= 0f) "ENEMY_BULLET_R" else "ENEMY_BULLET_L"
                 EnemyKind.DIVA_BOSS -> "BOSS"
             }
             dstRect.set(sx, sy, sx + e.width * tilePx, sy + e.height * tilePx)
@@ -769,11 +901,19 @@ class GameSurfaceView @JvmOverloads constructor(
         drawHudText("NOTES", c2, y1, Color.parseColor("#FFE652"))
         drawHudText("♪ x${String.format("%02d", engine.coins)}", c2, y2, Color.parseColor("#FFE652"))
 
-        val c3 = w * 0.44f
-        drawHudText("WORLD", c3, y1, Color.parseColor("#A5F3FC"))
-        drawHudText(engine.level.worldCode, c3, y2)
+        val c3 = w * 0.41f
+        val starStr = (0..2).joinToString("") { bit ->
+            if ((engine.collectedStarCoinsMask and (1 shl bit)) != 0) "★" else "☆"
+        }
+        drawHudText("W${engine.level.worldCode} $starStr", c3, y1, Color.parseColor("#FFD54F"))
+        val subStatus = when {
+            engine.inBonusRoom -> "SECRET VAULT"
+            engine.checkpointActivated -> "✓ CHECKPOINT"
+            else -> engine.level.worldCode
+        }
+        drawHudText(subStatus, c3, y2, if (engine.inBonusRoom) Color.parseColor("#63FFF4") else Color.parseColor("#A5F3FC"))
 
-        val c4 = w * 0.61f
+        val c4 = w * 0.62f
         drawHudText("TIME", c4, y1, Color.parseColor("#FCA5A5"))
         drawHudText(String.format("%03d", engine.timeRemaining.toInt()), c4, y2)
 
@@ -786,6 +926,25 @@ class GameSurfaceView @JvmOverloads constructor(
         }
         drawHudText("♥ x${engine.lives}", c5, y1, Color.parseColor("#FF4D8D"))
         drawHudText(powerLabel, c5, y2, Color.parseColor("#4ADE80"))
+
+        // Active REMIX P-SWITCH countdown pill right under the HUD bar!
+        if (engine.pSwitchTimer > 0f) {
+            val pillW = w * 0.30f
+            val pillH = textSize * 1.15f
+            val px = (w - pillW) * 0.5f
+            val py = barH + 6f
+            shapePaint.color = Color.argb(200, 15, 23, 56)
+            canvas.drawRoundRect(px, py, px + pillW, py + pillH, 12f, 12f, shapePaint)
+            val frac = (engine.pSwitchTimer / 8.5f).coerceIn(0f, 1f)
+            shapePaint.color = Color.parseColor("#3B82F6")
+            canvas.drawRoundRect(px + 3f, py + 3f, px + 3f + (pillW - 6f) * frac, py + pillH - 3f, 9f, 9f, shapePaint)
+            hudPaint.textAlign = Paint.Align.CENTER
+            hudPaint.textSize = textSize * 0.72f
+            hudPaint.color = Color.WHITE
+            canvas.drawText("P-SWITCH REMIX ${String.format("%.1fs", engine.pSwitchTimer)}", w * 0.5f, py + pillH * 0.74f, hudPaint)
+            hudPaint.textAlign = Paint.Align.LEFT
+            hudPaint.textSize = textSize
+        }
 
         if (settings.showFps) {
             hudPaint.textSize = textSize * 0.72f
@@ -862,6 +1021,13 @@ class GameSurfaceView @JvmOverloads constructor(
         drawButton(runBtn, runLabel, combinedInput.runOrFire, Color.parseColor("#FF4D8D"), circular = true)
         drawButton(jumpBtn, "JUMP", combinedInput.jump, Color.parseColor("#39C5BB"), circular = true)
         drawButton(pauseBtn, "II", false, Color.parseColor("#FFD54F"), circular = false)
+
+        // Contextual glowing Warp Pipe button whenever standing on an enterable golden pipe!
+        val warpPrompt = engine.activeWarpPrompt
+        if (warpPrompt != null) {
+            val warpLabel = if (warpPrompt.isBonusExit) "▼ EXIT" else "▼ WARP"
+            drawButton(warpBtn, warpLabel, true, Color.parseColor("#F59E0B"), circular = false)
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -871,7 +1037,7 @@ class GameSurfaceView @JvmOverloads constructor(
         val idx = event.actionIndex
         val pid = event.getPointerId(idx)
 
-        // Check Pause button tap (with generous forgiving dp padding)
+        // Check Pause & contextual Warp Pipe button taps (with generous forgiving dp padding)
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val pausePad = 16f * density
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -883,6 +1049,13 @@ class GameSurfaceView @JvmOverloads constructor(
                 onPauseRequested?.invoke()
                 return true
             }
+            if (engine.activeWarpPrompt != null &&
+                px >= warpBtn.left - pausePad && px <= warpBtn.right + pausePad &&
+                py >= warpBtn.top - pausePad && py <= warpBtn.bottom + pausePad
+            ) {
+                engine.requestWarpPipeEntry()
+                return true
+            }
         }
 
         // Re-evaluate all active pointers for rock-solid multi-touch
@@ -890,6 +1063,7 @@ class GameSurfaceView @JvmOverloads constructor(
         var right = false
         var jump = false
         var run = false
+        var down = false
         var analogActive = false
 
         val skipIndex = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -930,6 +1104,7 @@ class GameSurfaceView @JvmOverloads constructor(
                     analogKnobX = analogCenterX + (cos(angle) * clamped).toFloat()
                     analogKnobY = analogCenterY + (sin(angle) * clamped).toFloat()
                     touchInput.analogX = (dx / (analogRadius * 0.75f)).coerceIn(-1f, 1f)
+                    if (dy > analogRadius * 0.55f) down = true
                 }
             }
 
@@ -954,6 +1129,7 @@ class GameSurfaceView @JvmOverloads constructor(
         touchInput.right = right
         touchInput.jump = jump
         touchInput.runOrFire = run
+        touchInput.down = down
         return true
     }
 
@@ -970,6 +1146,7 @@ class GameSurfaceView @JvmOverloads constructor(
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> { keyInput.left = pressed; true }
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> { keyInput.right = pressed; true }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> { keyInput.down = pressed; true }
             KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_Z -> { keyInput.jump = pressed; true }
             KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT, KeyEvent.KEYCODE_X,
@@ -990,6 +1167,11 @@ class GameSurfaceView @JvmOverloads constructor(
             val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val combined = if (abs(hatX) > abs(axisX)) hatX else axisX
             keyInput.analogX = if (abs(combined) > 0.18f) combined else 0f
+
+            val axisY = event.getAxisValue(MotionEvent.AXIS_Y)
+            val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val combinedY = if (abs(hatY) > abs(axisY)) hatY else axisY
+            keyInput.down = combinedY > 0.55f
             return true
         }
         return super.onGenericMotionEvent(event)

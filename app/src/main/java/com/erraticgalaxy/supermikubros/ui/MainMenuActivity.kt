@@ -204,27 +204,50 @@ class MainMenuActivity : AppCompatActivity() {
         }
         menuCol.addView(updateBannerBtn)
 
-        // Hero GOLDEN ?-BLOCK PLAY BUTTON!
-        menuCol.addView(
+        // Primary 2-up Adventure Row: GOLDEN ?-BLOCK (NEW GAME) + EMERALD PIPE (LOAD GAME)
+        val adventureRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 8f)
+            }
+        }
+        adventureRow.addView(
             RetroUi.brickButton(
                 context = this,
-                label = "▶  PLAY GAME",
+                label = "▶ NEW GAME",
                 style = BlockStyle.QUESTION_GOLD,
-                textSizeSp = 16f
+                textSizeSp = 13.5f
             ) {
-                launchWorld(0)
+                startActivity(Intent(this, SaveSlotsActivity::class.java).apply {
+                    putExtra(SaveSlotsActivity.EXTRA_MODE, SaveSlotsActivity.MODE_NEW)
+                })
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = RetroUi.dp(context, 9f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = RetroUi.dp(context, 8f)
                 }
             }
         )
+        adventureRow.addView(
+            RetroUi.brickButton(
+                context = this,
+                label = "💾 LOAD GAME",
+                style = BlockStyle.PIPE_EMERALD,
+                textSizeSp = 13.5f
+            ) {
+                startActivity(Intent(this, SaveSlotsActivity::class.java).apply {
+                    putExtra(SaveSlotsActivity.EXTRA_MODE, SaveSlotsActivity.MODE_LOAD)
+                })
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        menuCol.addView(adventureRow)
 
-        // Secondary 2-up Brick Row: Pink Brick (8 Divas) + Teal Brick (Worlds)
+        // Secondary 2-up Brick Row: Pink Brick (8 Divas) + Classic Brick (8 Worlds)
         val pairRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 9f)
+                bottomMargin = RetroUi.dp(context, 8f)
             }
         }
         pairRow.addView(
@@ -232,7 +255,7 @@ class MainMenuActivity : AppCompatActivity() {
                 this,
                 "★ 8 DIVAS",
                 BlockStyle.MARIO_BRICK_PINK,
-                textSizeSp = 12.5f
+                textSizeSp = 12f
             ) {
                 startActivity(Intent(this, CharacterSelectActivity::class.java))
             }.apply {
@@ -244,9 +267,9 @@ class MainMenuActivity : AppCompatActivity() {
         pairRow.addView(
             RetroUi.brickButton(
                 this,
-                "🗺 WORLDS",
+                "🗺 8 WORLDS",
                 BlockStyle.MARIO_BRICK_CLASSIC,
-                textSizeSp = 12.5f
+                textSizeSp = 12f
             ) {
                 startActivity(Intent(this, WorldSelectActivity::class.java))
             }.apply {
@@ -255,25 +278,44 @@ class MainMenuActivity : AppCompatActivity() {
         )
         menuCol.addView(pairRow)
 
-        // Castle Stone Settings & Updates Button
-        menuCol.addView(
+        // Third 2-up Arcade Row: Teal Brick (MINI-GAMES) + Castle Stone (SETTINGS)
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 6f)
+            }
+        }
+        bottomRow.addView(
             RetroUi.brickButton(
                 this,
-                "⚙  SETTINGS & UPDATES",
-                BlockStyle.CASTLE_STONE,
-                textSizeSp = 12.5f
+                "🎮 MINI-GAMES",
+                BlockStyle.MARIO_BRICK_TEAL,
+                textSizeSp = 12f
             ) {
-                startActivity(Intent(this, SettingsActivity::class.java))
+                startActivity(Intent(this, MiniGamesActivity::class.java))
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = RetroUi.dp(context, 6f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = RetroUi.dp(context, 8f)
                 }
             }
         )
+        bottomRow.addView(
+            RetroUi.brickButton(
+                this,
+                "⚙ SETTINGS",
+                BlockStyle.CASTLE_STONE,
+                textSizeSp = 12f
+            ) {
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        menuCol.addView(bottomRow)
 
         val footer = RetroUi.retroBody(
             this,
-            "v${BuildConfig.VERSION_NAME}  •  16-BIT VOCALOID EDITION",
+            "v${BuildConfig.VERSION_NAME}  •  8 WORLDS • 3 SAVE SLOTS • 4 MINI-GAMES",
             9.5f,
             Color.parseColor("#CBD5E1")
         ).apply {
@@ -290,13 +332,6 @@ class MainMenuActivity : AppCompatActivity() {
         )
         setContentView(root)
         RetroUi.applyImmersiveFullscreen(this)
-    }
-
-    private fun launchWorld(levelIndex: Int) {
-        val intent = Intent(this, GameActivity::class.java).apply {
-            putExtra(GameActivity.EXTRA_LEVEL_INDEX, levelIndex)
-        }
-        startActivity(intent)
     }
 
     override fun onResume() {

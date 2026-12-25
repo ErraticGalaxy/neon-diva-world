@@ -34,7 +34,8 @@ class SuperMikuBrosUnitTest {
     }
 
     @Test
-    fun allFourLevelsBuildWithValidGoalsAndSpawns() {
+    fun allEightLevelsBuildWithValidGoalsAndSpawns() {
+        assertEquals(8, LevelLibrary.LEVEL_COUNT)
         for (i in 0 until LevelLibrary.LEVEL_COUNT) {
             val lvl = LevelLibrary.buildLevel(i)
             assertEquals(LevelLibrary.LEVEL_HEIGHT, lvl.height)
@@ -47,6 +48,56 @@ class SuperMikuBrosUnitTest {
                 assertEquals(TileType.FLAG_TOP, lvl.getTile(lvl.goalTileX, 2))
             }
         }
+    }
+
+    @Test
+    fun saveSlotDataSerializesAndDeserializesCleanly() {
+        val stars = IntArray(LevelLibrary.LEVEL_COUNT)
+        stars[0] = 0b111
+        stars[4] = 0b101
+        val scores = IntArray(LevelLibrary.LEVEL_COUNT)
+        scores[0] = 14500
+        scores[4] = 22800
+
+        val original = com.erraticgalaxy.supermikubros.data.SaveSlotData(
+            slotId = 2,
+            exists = true,
+            characterId = PlayableCharacter.TETO.id,
+            currentLevelIndex = 5,
+            clearedMask = 0b00011111,
+            score = 37300,
+            coins = 42,
+            lives = 6,
+            powerName = PowerState.DIVA_FIRE.name,
+            starMasks = stars,
+            bestScores = scores,
+            updatedAtMs = 1700000000000L
+        )
+
+        val json = original.toJsonString()
+        val parsed = com.erraticgalaxy.supermikubros.data.SaveSlotData.fromJsonString(2, json)
+
+        assertTrue(parsed.exists)
+        assertEquals(2, parsed.slotId)
+        assertEquals(PlayableCharacter.TETO, parsed.character)
+        assertEquals(5, parsed.currentLevelIndex)
+        assertEquals("2-2", parsed.currentWorldCode)
+        assertEquals(5, parsed.clearedCount)
+        assertEquals(5, parsed.totalStarCoins)
+        assertEquals(0b111, parsed.getStarMask(0))
+        assertEquals(0b101, parsed.getStarMask(4))
+        assertEquals(37300, parsed.score)
+        assertEquals(42, parsed.coins)
+        assertEquals(6, parsed.lives)
+        assertEquals(PowerState.DIVA_FIRE, parsed.powerState)
+        assertEquals(22800, parsed.getBestScore(4))
+    }
+
+    @Test
+    fun miniGamesCatalogContainsFourPlayableGames() {
+        assertEquals(4, com.erraticgalaxy.supermikubros.ui.MiniGameKind.entries.size)
+        val ids = com.erraticgalaxy.supermikubros.ui.MiniGameKind.entries.map { it.id }.toSet()
+        assertEquals(4, ids.size)
     }
 
     @Test

@@ -78,6 +78,30 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.SuperMikuBros.Fullscreen" />
 
+        <!-- Save Game Slots Screen (New Game / Load Game / Delete) -->
+        <activity
+            android:name=".ui.SaveSlotsActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.SuperMikuBros.Fullscreen" />
+
+        <!-- Mini-Games Arcade Hub -->
+        <activity
+            android:name=".ui.MiniGamesActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.SuperMikuBros.Fullscreen" />
+
+        <!-- Mini-Game Play Canvas Activity -->
+        <activity
+            android:name=".ui.MiniGamePlayActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.SuperMikuBros.Fullscreen" />
+
         <!-- Pre-Alpha Diagnostic Crash Screen -->
         <activity
             android:name=".ui.CrashActivity"

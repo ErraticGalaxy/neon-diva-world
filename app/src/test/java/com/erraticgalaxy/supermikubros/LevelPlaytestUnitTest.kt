@@ -303,39 +303,7 @@ class LevelPlaytestUnitTest {
     }
 
     @Test
-    fun springboardLaunchesHighAndDonutBlockDropsAndRespawns() {
-        val dt = 1f / 60f
-        val engine = GameEngine(character = PlayableCharacter.MIKU, enableAudio = false)
-        engine.loadLevel(0, resetScore = true, keepPower = false)
-        engine.enemies.clear()
-
-        // Drop onto Musical Drum Springboard at (24, 12)
-        engine.player.x = 24.1f
-        engine.player.y = 11.9f - engine.player.height
-        engine.player.vy = 4f
-        repeat(3) { engine.step(dt, InputState(jump = true)) }
-        assertTrue("Springboard should launch player high (vy=${engine.player.vy})", engine.player.vy < -20f)
-
-        // Stand on Donut Block at (87, 11) until it drops
-        engine.player.x = 87.1f
-        engine.player.y = 11f - engine.player.height
-        engine.player.vx = 0f
-        engine.player.vy = 0f
-        engine.player.onGround = true
-        repeat(45) { engine.step(dt, InputState()) }
-        val donut = engine.donutBlocks[engine.tileKey(87, 11)]!!
-        assertTrue("Donut block should fall after standing on it for 0.55s", donut.fallen)
-        assertTrue("Fallen donut block must not be solid", !engine.isTileSolid(87, 11))
-
-        // After 3.5s, donut block respawns solid!
-        engine.player.x = 10f
-        engine.player.y = 10f
-        repeat(220) { engine.step(dt, InputState()) }
-        assertTrue("Donut block should respawn after timer", !donut.fallen && engine.isTileSolid(87, 11))
-    }
-
-    @Test
-    fun pSwitchSwapsBricksAndCoinsAndMultiCoinAndHiddenBlocksWork() {
+    fun multiCoinAndHiddenOneUpBlocksWorkCleanly() {
         val dt = 1f / 60f
         val engine = GameEngine(character = PlayableCharacter.MIKU, enableAudio = false)
         engine.loadLevel(0, resetScore = true, keepPower = false)
@@ -358,14 +326,31 @@ class LevelPlaytestUnitTest {
         engine.step(dt, InputState())
         assertEquals(TileType.USED, engine.level.getTile(62, 8))
         assertTrue("Hidden 1-UP block should spawn ONE_UP power-up", engine.powerUps.any { it.kind == PowerUpKind.ONE_UP })
+    }
 
-        // Step on P-Switch at (93, 12) -> bricks become coins!
-        assertEquals(TileType.BRICK, engine.level.getTile(94, 9))
-        engine.player.x = 93.1f
-        engine.player.y = 12.1f
-        engine.step(dt, InputState())
-        assertTrue("P-Switch timer should be active", engine.pSwitchTimer > 5f)
-        assertEquals("Brick should turn into coin during P-Switch", TileType.COIN, engine.level.getTile(94, 9))
+    @Test
+    fun world2EncoreFortressBossAxeSwitchTriggersAllClear() {
+        val dt = 1f / 60f
+        val engine = GameEngine(character = PlayableCharacter.MIKU, enableAudio = false)
+        engine.loadLevel(7, resetScore = true, keepPower = false) // World 2-4 Encore Fortress
+        assertEquals("2-4", engine.level.worldCode)
+        assertTrue("World 2-4 must be a castle boss level", engine.level.isCastleBoss)
+
+        var clearedIdx = -1
+        var clearedHasNext = true
+        engine.onStageCleared = { idx, _, hasNext ->
+            clearedIdx = idx
+            clearedHasNext = hasNext
+        }
+
+        // Touch the axe switch at goalTileX
+        engine.player.x = engine.level.goalTileX.toFloat()
+        engine.player.y = 10f
+        repeat(150) { engine.step(dt, InputState()) }
+
+        assertEquals(GamePhase.ALL_CLEAR, engine.phase)
+        assertEquals(7, clearedIdx)
+        assertTrue("World 2-4 is the final stage (hasNext=false)", !clearedHasNext)
     }
 
     @Test

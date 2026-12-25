@@ -13,56 +13,111 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.erraticgalaxy.supermikubros.audio.ChiptuneEngine
+import com.erraticgalaxy.supermikubros.data.SaveSlotManager
 import com.erraticgalaxy.supermikubros.data.SettingsManager
 import com.erraticgalaxy.supermikubros.game.GameEngine
 import com.erraticgalaxy.supermikubros.game.GamePhase
 import com.erraticgalaxy.supermikubros.game.GameSurfaceView
 import com.erraticgalaxy.supermikubros.game.LevelLibrary
+import com.erraticgalaxy.supermikubros.game.PowerState
 import com.erraticgalaxy.supermikubros.graphics.PixelArtSprites
 import com.erraticgalaxy.supermikubros.graphics.SpritePose
 
 /**
  * Fullscreen Gameplay Activity hosting GameSurfaceView plus fancy brick-styled
- * Pause, Stage Clear, and Game Over plaques.
+ * Pause, Stage Clear, and Game Over plaques with persistent Save Slot support.
  */
 class GameActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_LEVEL_INDEX = "extra_level_index"
+        const val EXTRA_SAVE_SLOT_ID = "extra_save_slot_id"
+        const val EXTRA_RESUME_SAVE = "extra_resume_save"
     }
 
     private lateinit var settings: SettingsManager
+    private lateinit var saveManager: SaveSlotManager
     private lateinit var gameView: GameSurfaceView
     private lateinit var activeEngine: GameEngine
     private lateinit var overlayContainer: FrameLayout
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isTerminalOverlay = false
+    private var activeSaveSlotId: Int = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
+        saveManager = SaveSlotManager(this)
         RetroUi.syncAudioSettings(this)
 
-        val startLevel = intent.getIntExtra(EXTRA_LEVEL_INDEX, 0).coerceIn(0, LevelLibrary.LEVEL_COUNT - 1)
+        val requestedSlot = intent.getIntExtra(EXTRA_SAVE_SLOT_ID, -1)
+        val resumeSave = intent.getBooleanExtra(EXTRA_RESUME_SAVE, false)
+        activeSaveSlotId = if (requestedSlot in 1..SaveSlotManager.SLOT_COUNT) {
+            saveManager.activeSlotId = requestedSlot
+            requestedSlot
+        } else {
+            val fallback = saveManager.activeSlotId
+            if (saveManager.loadSlot(fallback).exists) fallback else -1
+        }
+        val loadedSlot = if (activeSaveSlotId in 1..SaveSlotManager.SLOT_COUNT) {
+            saveManager.loadSlot(activeSaveSlotId).takeIf { it.exists }
+        } else {
+            null
+        }
+
+        val startLevel = intent.getIntExtra(
+            EXTRA_LEVEL_INDEX,
+            loadedSlot?.currentLevelIndex ?: 0
+        ).coerceIn(0, LevelLibrary.LEVEL_COUNT - 1)
+
+        val chosenCharacter = if (resumeSave && loadedSlot != null) {
+            settings.selectedCharacter = loadedSlot.character
+            loadedSlot.character
+        } else {
+            settings.selectedCharacter
+        }
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(RetroUi.BG_DARK)
         }
 
         activeEngine = GameEngine(
-            character = settings.selectedCharacter,
-            startingLives = settings.difficulty.startingLives,
+            character = chosenCharacter,
+            startingLives = loadedSlot?.lives ?: settings.difficulty.startingLives,
             enableAudio = true,
             attractMode = false
         )
-        activeEngine.loadLevel(startLevel, resetScore = true, keepPower = false)
+        val existingStars = (loadedSlot?.getStarMask(startLevel) ?: 0) or settings.getStarCoinsMask(startLevel)
+        activeEngine.loadLevel(
+            index = startLevel,
+            resetScore = !resumeSave,
+            keepPower = false,
+            existingStarMask = existingStars
+        )
+        if (resumeSave && loadedSlot != null) {
+            activeEngine.score = loadedSlot.score
+            activeEngine.coins = loadedSlot.coins
+            activeEngine.lives = loadedSlot.lives.coerceAtLeast(1)
+            activeEngine.player.power = loadedSlot.powerState
+            activeEngine.player.height = if (loadedSlot.powerState == PowerState.SMALL) 0.94f else 1.38f
+        }
 
         activeEngine.onStarCoinCollected = { levelIdx, mask ->
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     settings.recordStarCoinsMask(levelIdx, mask)
+                    persistCurrentSave(levelCleared = false)
+                }
+            }
+        }
+
+        activeEngine.onCheckpointReached = { _ ->
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) {
+                    persistCurrentSave(levelCleared = false)
                 }
             }
         }
@@ -73,6 +128,7 @@ class GameActivity : AppCompatActivity() {
                     settings.markLevelCleared(levelIdx)
                     settings.recordLevelScore(levelIdx, finalScore)
                     settings.recordStarCoinsMask(levelIdx, activeEngine.collectedStarCoinsMask)
+                    persistCurrentSave(levelCleared = true)
                     showStageClearOverlay(levelIdx, finalScore, hasNext)
                 }
             }
@@ -112,6 +168,28 @@ class GameActivity : AppCompatActivity() {
 
         setContentView(root)
         RetroUi.applyImmersiveFullscreen(this)
+    }
+
+    private fun existingStarsForLevel(levelIndex: Int): Int {
+        val slotMask = if (activeSaveSlotId in 1..SaveSlotManager.SLOT_COUNT) {
+            saveManager.loadSlot(activeSaveSlotId).takeIf { it.exists }?.getStarMask(levelIndex) ?: 0
+        } else 0
+        return slotMask or settings.getStarCoinsMask(levelIndex)
+    }
+
+    private fun persistCurrentSave(levelCleared: Boolean = false) {
+        if (activeSaveSlotId !in 1..SaveSlotManager.SLOT_COUNT) return
+        saveManager.updateFromGameplay(
+            slotId = activeSaveSlotId,
+            character = activeEngine.character,
+            levelIndex = activeEngine.levelIndex,
+            score = activeEngine.score,
+            coins = activeEngine.coins,
+            lives = activeEngine.lives.coerceAtLeast(1),
+            power = activeEngine.player.power,
+            levelCleared = levelCleared,
+            starMaskForLevel = activeEngine.collectedStarCoinsMask
+        )
     }
 
     private fun togglePauseMenu() {
@@ -162,10 +240,11 @@ class GameActivity : AppCompatActivity() {
         ChiptuneEngine.setPaused(true)
 
         val card = buildModalCard("⏸ PAUSED • WORLD ${activeEngine.level.worldCode}", RetroUi.MIKU_TEAL)
+        val slotLabel = if (activeSaveSlotId in 1..SaveSlotManager.SLOT_COUNT) "  •  SLOT $activeSaveSlotId" else ""
         card.addView(
             RetroUi.pillBadge(
                 this,
-                "${activeEngine.character.displayName.uppercase()}  •  SCORE ${String.format("%06d", activeEngine.score)}",
+                "${activeEngine.character.displayName.uppercase()}  •  SCORE ${String.format("%06d", activeEngine.score)}$slotLabel",
                 activeEngine.character.hairColor,
                 10f
             ).apply {
@@ -177,13 +256,26 @@ class GameActivity : AppCompatActivity() {
 
         addBrickModalBtn(card, "▶ RESUME GAME", BlockStyle.QUESTION_GOLD) { hideOverlayAndResume() }
         addBrickModalBtn(card, "↺ RESTART STAGE", BlockStyle.MARIO_BRICK_TEAL) {
-            activeEngine.loadLevel(activeEngine.levelIndex, resetScore = false, keepPower = false)
+            activeEngine.loadLevel(
+                index = activeEngine.levelIndex,
+                resetScore = false,
+                keepPower = false,
+                existingStarMask = existingStarsForLevel(activeEngine.levelIndex)
+            )
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "⚙ SETTINGS", BlockStyle.CASTLE_STONE) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        addBrickModalBtn(card, "⌂ EXIT TO MENU", BlockStyle.MARIO_BRICK_PINK) { finish() }
+        if (activeSaveSlotId in 1..SaveSlotManager.SLOT_COUNT) {
+            addBrickModalBtn(card, "💾 SAVE & QUIT", BlockStyle.PIPE_EMERALD) {
+                persistCurrentSave(levelCleared = false)
+                Toast.makeText(this, "Progress saved to Slot $activeSaveSlotId!", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        } else {
+            addBrickModalBtn(card, "⌂ EXIT TO MENU", BlockStyle.MARIO_BRICK_PINK) { finish() }
+        }
 
         presentOverlay(card)
     }
@@ -192,7 +284,7 @@ class GameActivity : AppCompatActivity() {
         isTerminalOverlay = true
         gameView.paused = true
 
-        val title = if (hasNext) "★ WORLD ${activeEngine.level.worldCode} CLEAR! ★" else "🏆 ALL WORLDS CLEAR! 🏆"
+        val title = if (hasNext) "★ WORLD ${activeEngine.level.worldCode} CLEAR! ★" else "🏆 ALL 8 WORLDS CLEAR! 🏆"
         val card = buildModalCard(title, RetroUi.GOLD)
 
         val spriteBmp = PixelArtSprites.getCrispUiCharacterBitmap(activeEngine.character, SpritePose.JUMP, facingRight = true, firePower = false)
@@ -206,11 +298,13 @@ class GameActivity : AppCompatActivity() {
             }
         })
 
+        val starCount = Integer.bitCount(activeEngine.collectedStarCoinsMask and 0b111)
+        val saveHint = if (activeSaveSlotId in 1..SaveSlotManager.SLOT_COUNT) "\n💾 Auto-saved to Slot $activeSaveSlotId" else ""
         card.addView(
             RetroUi.retroBody(
                 this,
-                if (hasNext) "${activeEngine.character.displayName} rocked the stage!\nSCORE: ${String.format("%06d", finalScore)}"
-                else "CONGRATULATIONS!\n${activeEngine.character.displayName} defeated the Glitch-Diva Mech!\nFINAL SCORE: ${String.format("%06d", finalScore)}",
+                if (hasNext) "${activeEngine.character.displayName} rocked the stage!\nSCORE: ${String.format("%06d", finalScore)}  •  STAR NOTES: $starCount/3$saveHint"
+                else "CONGRATULATIONS!\n${activeEngine.character.displayName} defeated the Glitch-Diva Mech!\nFINAL SCORE: ${String.format("%06d", finalScore)}  •  STAR NOTES: $starCount/3$saveHint",
                 12f,
                 RetroUi.TEXT_WHITE
             ).apply {
@@ -221,12 +315,22 @@ class GameActivity : AppCompatActivity() {
 
         if (hasNext) {
             addBrickModalBtn(card, "▶ NEXT WORLD (${LevelLibrary.allLevelsMeta[levelIdx + 1].worldCode})", BlockStyle.QUESTION_GOLD) {
-                activeEngine.loadLevel(levelIdx + 1, resetScore = false, keepPower = true)
+                activeEngine.loadLevel(
+                    index = levelIdx + 1,
+                    resetScore = false,
+                    keepPower = true,
+                    existingStarMask = existingStarsForLevel(levelIdx + 1)
+                )
                 hideOverlayAndResume()
             }
         }
         addBrickModalBtn(card, "↺ REPLAY STAGE", BlockStyle.MARIO_BRICK_TEAL) {
-            activeEngine.loadLevel(levelIdx, resetScore = false, keepPower = false)
+            activeEngine.loadLevel(
+                index = levelIdx,
+                resetScore = false,
+                keepPower = false,
+                existingStarMask = existingStarsForLevel(levelIdx)
+            )
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "⌂ MAIN MENU", BlockStyle.CASTLE_STONE) { finish() }
@@ -273,7 +377,13 @@ class GameActivity : AppCompatActivity() {
 
         addBrickModalBtn(card, "↺ TRY AGAIN", BlockStyle.QUESTION_GOLD) {
             activeEngine.lives = settings.difficulty.startingLives
-            activeEngine.loadLevel(activeEngine.levelIndex, resetScore = true, keepPower = false)
+            activeEngine.loadLevel(
+                index = activeEngine.levelIndex,
+                resetScore = true,
+                keepPower = false,
+                existingStarMask = existingStarsForLevel(activeEngine.levelIndex)
+            )
+            persistCurrentSave(levelCleared = false)
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "★ CHANGE CHARACTER", BlockStyle.MARIO_BRICK_PINK) {

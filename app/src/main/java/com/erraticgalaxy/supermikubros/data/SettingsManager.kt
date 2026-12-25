@@ -134,7 +134,19 @@ class SettingsManager(context: Context) {
         Integer.bitCount(getStarCoinsMask(levelIndex))
 
     fun getTotalStarCoins(): Int =
-        (0 until 4).sumOf { getStarCoinCount(it) }
+        (0 until 8).sumOf { getStarCoinCount(it) }
+
+    fun getMiniGameBest(gameId: String): Int =
+        prefs.getInt("${KEY_MINIGAME_BEST}_$gameId", 0)
+
+    fun recordMiniGameScore(gameId: String, score: Int): Boolean {
+        val prev = getMiniGameBest(gameId)
+        if (score > prev) {
+            prefs.edit().putInt("${KEY_MINIGAME_BEST}_$gameId", score).apply()
+            return true
+        }
+        return false
+    }
 
     fun resetProgress() {
         val editor = prefs.edit()
@@ -167,5 +179,6 @@ class SettingsManager(context: Context) {
         private const val KEY_LEVEL_CLEARED = "level_cleared"
         private const val KEY_LEVEL_SCORE = "level_score"
         private const val KEY_LEVEL_STARS = "level_star_coins"
+        private const val KEY_MINIGAME_BEST = "minigame_best"
     }
 }

@@ -432,26 +432,13 @@ class GameSurfaceView @JvmOverloads constructor(
                 val tile = engine.level.getTile(tx, ty)
                 if (tile == TileType.EMPTY || tile == TileType.HIDDEN_ONE_UP || tile == TileType.HIDDEN_COIN) continue
 
-                var screenX = tx * tilePx - camPx
+                val screenX = tx * tilePx - camPx
                 var screenY = ty * tilePx
 
                 // Bump bounce offset
                 val bump = engine.bumpedBlocks.firstOrNull { it.tx == tx && it.ty == ty }
                 if (bump != null) {
                     screenY -= sin((bump.timer / 0.16f) * Math.PI).toFloat() * tilePx * 0.28f
-                }
-
-                // Donut block shake & fall offset
-                if (tile == TileType.DONUT) {
-                    val dState = engine.donutBlocks[engine.tileKey(tx, ty)]
-                    if (dState != null) {
-                        if (dState.fallen) {
-                            screenY = dState.fallY * tilePx
-                            if (screenY > worldH + tilePx) continue
-                        } else if (dState.standTimer > 0f) {
-                            screenX += sin(engine.animClock * 58.0).toFloat() * tilePx * 0.08f
-                        }
-                    }
                 }
 
                 dstRect.set(screenX, screenY, screenX + tilePx + 0.5f, screenY + tilePx + 0.5f)
@@ -480,20 +467,6 @@ class GameSurfaceView @JvmOverloads constructor(
                     TileType.LAVA -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("LAVA", theme, animFrame), dstRect)
                     TileType.COIN -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("COIN", theme, animFrame), dstRect)
                     TileType.AXE_SWITCH -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("AXE", theme, animFrame), dstRect)
-                    TileType.SPRING -> {
-                        val compressed = (engine.springTimers[engine.tileKey(tx, ty)] ?: 0f) > 0f
-                        PixelArtSprites.drawScaled(
-                            canvas,
-                            PixelArtSprites.getTile(if (compressed) "SPRING_COMP" else "SPRING", theme),
-                            dstRect
-                        )
-                    }
-                    TileType.DONUT -> {
-                        val dState = engine.donutBlocks[engine.tileKey(tx, ty)]
-                        val shakeFrame = if (dState != null && dState.standTimer > 0f) 1 else 0
-                        PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("DONUT", theme, shakeFrame), dstRect)
-                    }
-                    TileType.P_SWITCH -> PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("P_SWITCH", theme, animFrame / 2), dstRect)
                     TileType.CHECKPOINT -> {
                         val lit = engine.checkpointActivated && engine.checkpointTileX == tx && engine.checkpointTileY == ty
                         if (lit) {
@@ -800,6 +773,10 @@ class GameSurfaceView @JvmOverloads constructor(
             LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#080B1A") to Color.parseColor("#1A1F4A")
             LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#3B267D") to Color.parseColor("#FFA5C8")
             LevelTheme.DIVA_CASTLE -> Color.parseColor("#120918") to Color.parseColor("#3B1028")
+            LevelTheme.SAKURA_HARBOR -> Color.parseColor("#5B247A") to Color.parseColor("#FF9A9E")
+            LevelTheme.CYBER_SUBWAY -> Color.parseColor("#09061A") to Color.parseColor("#2A1459")
+            LevelTheme.STARLIGHT_CONCERT -> Color.parseColor("#060B24") to Color.parseColor("#1E3A8A")
+            LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#140621") to Color.parseColor("#4C1D5F")
         }
         bgPaint.shader = LinearGradient(0f, 0f, 0f, h, topColor, botColor, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, bgPaint)
@@ -809,9 +786,13 @@ class GameSurfaceView @JvmOverloads constructor(
         val parallaxMid = (engine.cameraX * tilePx * 0.45f)
 
         when (theme) {
-            LevelTheme.MELODY_MEADOW, LevelTheme.SKY_SYNTHWAY -> {
-                // Distant synth mountains / equalizer hills
-                shapePaint.color = if (theme == LevelTheme.MELODY_MEADOW) Color.parseColor("#258D86") else Color.parseColor("#6848A8")
+            LevelTheme.MELODY_MEADOW, LevelTheme.SKY_SYNTHWAY, LevelTheme.SAKURA_HARBOR -> {
+                // Distant synth mountains / sakura hills
+                shapePaint.color = when (theme) {
+                    LevelTheme.MELODY_MEADOW -> Color.parseColor("#258D86")
+                    LevelTheme.SAKURA_HARBOR -> Color.parseColor("#883A6E")
+                    else -> Color.parseColor("#6848A8")
+                }
                 val spacing = tilePx * 8f
                 val startIdx = (parallaxSlow / spacing).toInt() - 1
                 for (i in startIdx..(startIdx + (w / spacing).toInt() + 3)) {
@@ -819,8 +800,8 @@ class GameSurfaceView @JvmOverloads constructor(
                     val hillH = tilePx * (3.2f + (abs(i * 37) % 3) * 1.1f)
                     canvas.drawRect(hx, h - hillH - tilePx * 1.5f, hx + tilePx * 5.2f, h, shapePaint)
                 }
-                // Fluffy pixel clouds
-                shapePaint.color = Color.argb(210, 255, 255, 255)
+                // Fluffy pixel clouds (warm pink-tinted in Sakura Harbor)
+                shapePaint.color = if (theme == LevelTheme.SAKURA_HARBOR) Color.argb(200, 255, 224, 236) else Color.argb(210, 255, 255, 255)
                 val cSpacing = tilePx * 7f
                 val cStart = (parallaxMid / cSpacing).toInt() - 1
                 for (i in cStart..(cStart + (w / cSpacing).toInt() + 3)) {
@@ -830,26 +811,48 @@ class GameSurfaceView @JvmOverloads constructor(
                     canvas.drawRect(cx + tilePx * 0.5f, cy - tilePx * 0.45f, cx + tilePx * 2.2f, cy + tilePx * 0.1f, shapePaint)
                 }
             }
-            LevelTheme.NEON_UNDERGROUND -> {
-                // Animated synth equalizer columns in cavern background
+            LevelTheme.NEON_UNDERGROUND, LevelTheme.CYBER_SUBWAY -> {
+                // Animated synth equalizer columns in cavern / cyber subway background
                 val spacing = tilePx * 2.5f
                 val startIdx = (parallaxSlow / spacing).toInt() - 1
                 for (i in startIdx..(startIdx + (w / spacing).toInt() + 3)) {
                     val bx = i * spacing - parallaxSlow
                     val barH = tilePx * (2f + (sin(engine.animClock * 3f + i) + 1f) * 2.2f)
-                    shapePaint.color = if (i % 2 == 0) Color.argb(55, 57, 197, 187) else Color.argb(55, 255, 77, 141)
+                    shapePaint.color = if (theme == LevelTheme.CYBER_SUBWAY) {
+                        if (i % 2 == 0) Color.argb(65, 255, 213, 79) else Color.argb(65, 167, 139, 250)
+                    } else {
+                        if (i % 2 == 0) Color.argb(55, 57, 197, 187) else Color.argb(55, 255, 77, 141)
+                    }
                     canvas.drawRect(bx, h - barH, bx + tilePx * 1.4f, h, shapePaint)
                 }
             }
-            LevelTheme.DIVA_CASTLE -> {
+            LevelTheme.STARLIGHT_CONCERT -> {
+                // Twinkling pixel stars + concert sky spotlights!
+                val sSpacing = tilePx * 3.5f
+                val sStart = (parallaxSlow / sSpacing).toInt() - 1
+                for (i in sStart..(sStart + (w / sSpacing).toInt() + 3)) {
+                    val sx = i * sSpacing - parallaxSlow
+                    val sy = tilePx * (1.2f + (abs(i * 29) % 7) * 1.1f)
+                    shapePaint.color = if (i % 2 == 0) Color.parseColor("#FFF59D") else Color.parseColor("#63FFF4")
+                    canvas.drawRect(sx, sy, sx + tilePx * 0.28f, sy + tilePx * 0.28f, shapePaint)
+                }
+                val beamSpace = tilePx * 9f
+                val bStart = (parallaxMid / beamSpace).toInt() - 1
+                for (i in bStart..(bStart + (w / beamSpace).toInt() + 2)) {
+                    val bx = i * beamSpace - parallaxMid
+                    shapePaint.color = if (i % 2 == 0) Color.argb(38, 57, 197, 187) else Color.argb(38, 255, 77, 141)
+                    canvas.drawRect(bx, 0f, bx + tilePx * 2.1f, h, shapePaint)
+                }
+            }
+            LevelTheme.DIVA_CASTLE, LevelTheme.ENCORE_FORTRESS -> {
                 // Fortress glowing pillars
                 val spacing = tilePx * 7f
                 val startIdx = (parallaxSlow / spacing).toInt() - 1
                 for (i in startIdx..(startIdx + (w / spacing).toInt() + 3)) {
                     val px = i * spacing - parallaxSlow
-                    shapePaint.color = Color.parseColor("#281430")
+                    shapePaint.color = if (theme == LevelTheme.ENCORE_FORTRESS) Color.parseColor("#2A1240") else Color.parseColor("#281430")
                     canvas.drawRect(px, tilePx * 2f, px + tilePx * 2.0f, h, shapePaint)
-                    shapePaint.color = Color.parseColor("#FF4D8D")
+                    shapePaint.color = if (theme == LevelTheme.ENCORE_FORTRESS) Color.parseColor("#FFD54F") else Color.parseColor("#FF4D8D")
                     canvas.drawRect(px + tilePx * 0.7f, tilePx * 4.5f, px + tilePx * 1.3f, tilePx * 6.5f, shapePaint)
                 }
             }
@@ -926,25 +929,6 @@ class GameSurfaceView @JvmOverloads constructor(
         }
         drawHudText("♥ x${engine.lives}", c5, y1, Color.parseColor("#FF4D8D"))
         drawHudText(powerLabel, c5, y2, Color.parseColor("#4ADE80"))
-
-        // Active REMIX P-SWITCH countdown pill right under the HUD bar!
-        if (engine.pSwitchTimer > 0f) {
-            val pillW = w * 0.30f
-            val pillH = textSize * 1.15f
-            val px = (w - pillW) * 0.5f
-            val py = barH + 6f
-            shapePaint.color = Color.argb(200, 15, 23, 56)
-            canvas.drawRoundRect(px, py, px + pillW, py + pillH, 12f, 12f, shapePaint)
-            val frac = (engine.pSwitchTimer / 8.5f).coerceIn(0f, 1f)
-            shapePaint.color = Color.parseColor("#3B82F6")
-            canvas.drawRoundRect(px + 3f, py + 3f, px + 3f + (pillW - 6f) * frac, py + pillH - 3f, 9f, 9f, shapePaint)
-            hudPaint.textAlign = Paint.Align.CENTER
-            hudPaint.textSize = textSize * 0.72f
-            hudPaint.color = Color.WHITE
-            canvas.drawText("P-SWITCH REMIX ${String.format("%.1fs", engine.pSwitchTimer)}", w * 0.5f, py + pillH * 0.74f, hudPaint)
-            hudPaint.textAlign = Paint.Align.LEFT
-            hudPaint.textSize = textSize
-        }
 
         if (settings.showFps) {
             hudPaint.textSize = textSize * 0.72f

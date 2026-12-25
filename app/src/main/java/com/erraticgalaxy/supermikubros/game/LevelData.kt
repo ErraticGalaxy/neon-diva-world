@@ -23,10 +23,7 @@ enum class TileType(val solid: Boolean, val breakable: Boolean = false, val leth
     FLAGPOLE(false),
     FLAG_TOP(false),
     AXE_SWITCH(false),
-    // --- New Interactive Tiles ---
-    SPRING(true),           // Musical Drum Bounce Pad
-    DONUT(true),            // Beat-Drop shaking falling platform
-    P_SWITCH(false),        // Remix P-Switch (Brick <-> Coin swap!)
+    // --- Interactive Tiles ---
     CHECKPOINT(false),      // Mid-stage Concert Mic Stand checkpoint
     STAR_COIN(false),       // Giant Collectible Golden Star Note (3 per stage)
     BEAT_PINK(true),        // Rhythm Beat Block (solid on Beat A)
@@ -43,7 +40,7 @@ enum class EnemyKind {
     GLITCH_BOT,      // Goomba-style walker
     BEAT_SHELL,      // Koopa-style shell enemy
     SPEAKER_PLANT,   // Pipe piranha hazard
-    DIVA_BOSS,       // World 1-4 castle boss
+    DIVA_BOSS,       // World 1-4 & 2-4 castle boss
     SYNTH_BULLET     // Bullet-Speaker synth rocket (stompable mid-air!)
 }
 
@@ -117,7 +114,7 @@ data class LevelSpec(
 object LevelLibrary {
 
     const val LEVEL_HEIGHT = 15 // 15 vertical tiles (rows 0..14, ground at rows 13..14)
-    const val LEVEL_COUNT = 4
+    const val LEVEL_COUNT = 8
 
     data class LevelMeta(
         val index: Int,
@@ -128,10 +125,14 @@ object LevelLibrary {
     )
 
     val allLevelsMeta: List<LevelMeta> = listOf(
-        LevelMeta(0, "1-1", "Melody Meadow", "Classic Synth Overworld", LevelTheme.MELODY_MEADOW),
-        LevelMeta(1, "1-2", "Neon Underground", "Bassline Cavern & Shells", LevelTheme.NEON_UNDERGROUND),
-        LevelMeta(2, "1-3", "Sky Synthway", "Cloud Bridges & High Jumps", LevelTheme.SKY_SYNTHWAY),
-        LevelMeta(3, "1-4", "Diva Castle", "Lava Fortress & Mech Boss", LevelTheme.DIVA_CASTLE)
+        LevelMeta(0, "1-1", "Melody Meadow", "Synth Overworld & Secret Vault", LevelTheme.MELODY_MEADOW),
+        LevelMeta(1, "1-2", "Neon Underground", "Bassline Cavern, Shells & Lasers", LevelTheme.NEON_UNDERGROUND),
+        LevelMeta(2, "1-3", "Sky Synthway", "Cloud Bridges & Beat Blocks", LevelTheme.SKY_SYNTHWAY),
+        LevelMeta(3, "1-4", "Diva Castle", "Lava Fortress & Mech Boss", LevelTheme.DIVA_CASTLE),
+        LevelMeta(4, "2-1", "Sakura Harbor", "Sunset Piers & Speed Docks", LevelTheme.SAKURA_HARBOR),
+        LevelMeta(5, "2-2", "Cyber Subway", "Express Tunnels & Laser Lines", LevelTheme.CYBER_SUBWAY),
+        LevelMeta(6, "2-3", "Starlight Concert", "Midnight Festival & Beat Bridges", LevelTheme.STARLIGHT_CONCERT),
+        LevelMeta(7, "2-4", "Encore Fortress", "Royal Citadel & Final Boss", LevelTheme.ENCORE_FORTRESS)
     )
 
     fun buildLevel(index: Int): LevelSpec {
@@ -139,7 +140,11 @@ object LevelLibrary {
             0 -> buildWorld1_1()
             1 -> buildWorld1_2()
             2 -> buildWorld1_3()
-            else -> buildWorld1_4()
+            3 -> buildWorld1_4()
+            4 -> buildWorld2_1()
+            5 -> buildWorld2_2()
+            6 -> buildWorld2_3()
+            else -> buildWorld2_4()
         }
     }
 
@@ -207,7 +212,6 @@ object LevelLibrary {
         floorRow: Int = 13,
         starX: Int,
         starY: Int,
-        withPSwitch: Boolean = false,
         withPowerUp: Boolean = false
     ) {
         fillGround(grid, vaultStartX, vaultEndX, topRow = floorRow)
@@ -219,15 +223,13 @@ object LevelLibrary {
             grid[y][vaultStartX] = TileType.HARD
             grid[y][vaultEndX] = TileType.HARD
         }
-        // Rich coin fountain + optional P-Switch brick ceiling!
+        // Rich coin fountain + multi-coin brick!
         for (x in (vaultStartX + 4)..(vaultEndX - 6)) {
-            grid[floorRow - 4][x] = if (withPSwitch) TileType.BRICK else TileType.COIN
+            grid[floorRow - 4][x] = TileType.COIN
             grid[floorRow - 5][x] = TileType.COIN
             if (x % 2 == 0) grid[floorRow - 3][x] = TileType.COIN
         }
-        if (withPSwitch) {
-            grid[floorRow - 1][vaultStartX + 3] = TileType.P_SWITCH
-        }
+        grid[floorRow - 4][vaultStartX + 2] = TileType.MULTI_COIN_BRICK
         if (withPowerUp) {
             grid[floorRow - 4][vaultStartX + 3] = TileType.Q_POWER
         }
@@ -238,7 +240,7 @@ object LevelLibrary {
 
     /**
      * WORLD 1-1: Melody Meadow — classic Super Mario Bros. 1-1 pacing supercharged with
-     * a Secret Warp Pipe Vault, Springs, Donut/Beat Blocks, P-Switch, Checkpoint & 3 Star Notes!
+     * a Secret Warp Pipe Vault, Rhythm Beat Blocks, Checkpoint, Cracked Blocks & 3 Star Notes!
      */
     private fun buildWorld1_1(): LevelSpec {
         val mainW = 186
@@ -263,8 +265,6 @@ object LevelLibrary {
         g[9][21] = TileType.Q_COIN
         g[9][22] = TileType.BRICK
         g[5][20] = TileType.Q_COIN
-        // Musical Drum Springboard to bounce up to the upper block early!
-        g[12][24] = TileType.SPRING
 
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 21, 12)
 
@@ -296,15 +296,11 @@ object LevelLibrary {
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 78, 4)
         enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 82, 12)
 
-        // Second pit coin arc + optional shaking Donut Blocks shortcut!
+        // Second pit coin arc
         placeCoinArc(g, 88, 9)
-        g[11][87] = TileType.DONUT
-        g[11][88] = TileType.DONUT
-        g[11][89] = TileType.DONUT
 
-        // Mid-stage Concert Mic Checkpoint + REMIX P-Switch!
+        // Mid-stage Concert Mic Checkpoint!
         g[12][91] = TileType.CHECKPOINT
-        g[12][93] = TileType.P_SWITCH
 
         // Star block + double brick aisle + Rhythm Beat Blocks bonus skywalk!
         g[9][94] = TileType.BRICK
@@ -319,15 +315,16 @@ object LevelLibrary {
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 101, 12)
         enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 107, 12)
 
-        // Multi-tier brick platforms + Springboard up to Star Note #2!
+        // Multi-tier brick platforms + clean step bricks up to Star Note #2!
         g[9][104] = TileType.Q_COIN
         g[9][107] = TileType.Q_COIN
         g[9][110] = TileType.Q_COIN
         g[5][107] = TileType.Q_POWER
-        g[12][113] = TileType.SPRING
+        g[9][113] = TileType.BRICK
+        g[9][114] = TileType.BRICK
         for (x in 115..121) g[5][x] = TileType.BRICK
         for (x in 116..120) g[4][x] = TileType.COIN
-        g[2][118] = TileType.STAR_COIN // Star Note #2 high above canopy!
+        g[3][118] = TileType.STAR_COIN // Star Note #2 above canopy!
         // Cracked Bass-Block cache (shatter with MEIKO stomp, shell kick, fire, or star!)
         g[12][124] = TileType.CRACKED_BLOCK
         g[11][124] = TileType.CRACKED_BLOCK
@@ -348,10 +345,9 @@ object LevelLibrary {
         placeCoinArc(g, 147, 7)
         placeStairs(g, 149, 4, ascending = false)
 
-        // Pre-flagpole pipe + Springboard for Star Note #3!
-        g[12][154] = TileType.SPRING
+        // Pre-flagpole pipe + Star Note #3 reachable right off the pipe!
         placePipe(g, 156, 11)
-        g[6][159] = TileType.STAR_COIN // Star Note #3 above pipe!
+        g[7][159] = TileType.STAR_COIN // Star Note #3 above pipe!
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 161, 12)
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 163, 12)
 
@@ -403,13 +399,13 @@ object LevelLibrary {
             mainPlayableWidth = mainW,
             warpPipes = warps,
             laserSpinners = spinners,
-            starCoinPositions = listOf(star1, 118 to 2, 159 to 6)
+            starCoinPositions = listOf(star1, 118 to 3, 159 to 7)
         )
     }
 
     /**
      * WORLD 1-2: Neon Underground — Bassline Cavern with Beat-Shell Cracked-Block Bowling,
-     * Laser Spinners, Secret P-Switch Vault, Bullet Cannon & 3 Star Notes!
+     * Laser Spinners, Secret Bass Vault, Bullet Cannon & 3 Star Notes!
      */
     private fun buildWorld1_2(): LevelSpec {
         val mainW = 180
@@ -460,7 +456,7 @@ object LevelLibrary {
         platforms += MovingPlatformDef(startX = 53f, startY = 10f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 2.6f, speed = 1.6f)
         placeCoinArc(g, 54, 6)
 
-        // Underground pipe gauntlet (Pipe at 70 is Golden Warp Pipe -> Secret P-Switch Vault!)
+        // Underground pipe gauntlet (Pipe at 70 is Golden Warp Pipe -> Secret Bass Vault!)
         placePipe(g, 62, 10)
         enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 62, 9)
         g[6][66] = TileType.HARD
@@ -478,7 +474,6 @@ object LevelLibrary {
         g[8][86] = TileType.MULTI_COIN_BRICK
         g[8][87] = TileType.Q_POWER
         g[8][91] = TileType.Q_ONE_UP
-        g[12][89] = TileType.SPRING
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 86, 12)
         enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 92, 12)
 
@@ -503,22 +498,24 @@ object LevelLibrary {
         platforms += MovingPlatformDef(startX = 134f, startY = 11f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 3.2f, speed = 1.9f)
         platforms += MovingPlatformDef(startX = 138f, startY = 8f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 2.5f, speed = 1.5f)
 
-        // Equalizer Speed Boost + Springboard to Star Note #3 before exit stairs!
+        // Equalizer Speed Boost + brick ledge for Star Note #3 before exit stairs!
         g[12][145] = TileType.SPEED_PAD
         g[12][146] = TileType.SPEED_PAD
-        g[12][151] = TileType.SPRING
-        g[5][153] = TileType.STAR_COIN // Star Note #3!
+        g[9][151] = TileType.BRICK
+        g[9][152] = TileType.BRICK
+        g[9][153] = TileType.BRICK
+        g[6][152] = TileType.STAR_COIN // Star Note #3!
 
         // Exit staircase & Flagpole
         placeStairs(g, 158, 7, ascending = true)
         val flagX = 169
         placeFlagpole(g, flagX)
 
-        // Secret P-Switch Bass Vault (x = 186..206) holding Star Note #2!
+        // Secret Bass Vault (x = 186..206) holding Star Note #2!
         val vaultStart = 186
         val vaultEnd = 206
         val star2 = 196 to 7
-        placeBonusVault(g, vaultStart, vaultEnd, floorRow = 13, starX = star2.first, starY = star2.second, withPSwitch = true)
+        placeBonusVault(g, vaultStart, vaultEnd, floorRow = 13, starX = star2.first, starY = star2.second, withPowerUp = true)
         warps += WarpPipeDef(
             entryPipeX = 70,
             entryPipeTopY = 9,
@@ -556,12 +553,12 @@ object LevelLibrary {
             mainPlayableWidth = mainW,
             warpPipes = warps,
             laserSpinners = spinners,
-            starCoinPositions = listOf(42 to 12, star2, 153 to 5)
+            starCoinPositions = listOf(42 to 12, star2, 152 to 6)
         )
     }
 
     /**
-     * WORLD 1-3: Sky Synthway — Rhythm Beat Bridges, Shaking Donut Blocks, Bounce Springs,
+     * WORLD 1-3: Sky Synthway — Rhythm Beat Bridges, Moving Cloud Lifts,
      * Bullet-Speaker Sky Hops, Cloud Vault & 3 Star Notes!
      */
     private fun buildWorld1_3(): LevelSpec {
@@ -576,7 +573,6 @@ object LevelLibrary {
         fillGround(g, 0, 18)
         g[9][10] = TileType.Q_POWER
         g[9][12] = TileType.MULTI_COIN_BRICK
-        g[12][16] = TileType.SPRING
 
         // Floating sky bridges
         fun placeBridge(xStart: Int, xEnd: Int, y: Int) {
@@ -585,7 +581,6 @@ object LevelLibrary {
 
         placeBridge(21, 30, 11)
         g[7][24] = TileType.HIDDEN_COIN
-        g[10][29] = TileType.SPRING
         placeCoinArc(g, 25, 8)
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 27, 10)
 
@@ -595,12 +590,7 @@ object LevelLibrary {
         enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 37, 8)
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 42, 8)
 
-        // Shaking Donut Blocks between bridges!
-        g[10][45] = TileType.DONUT
-        g[10][46] = TileType.DONUT
-
         placeBridge(47, 56, 12)
-        g[11][55] = TileType.SPRING
         placeCoinArc(g, 51, 9)
 
         // Moving horizontal cloud shuttle + Rhythm Beat-Block Star Note #1 Skywalk!
@@ -627,21 +617,17 @@ object LevelLibrary {
         platforms += MovingPlatformDef(startX = 85f, startY = 10f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 3.2f, speed = 1.8f)
 
         placeBridge(91, 106, 8)
-        g[7][92] = TileType.P_SWITCH
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 95, 7)
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 98, 7)
         enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 103, 7)
         g[4][98] = TileType.Q_ONE_UP
-        g[3][101] = TileType.STAR_COIN // Star Note #2 high sky jump!
-        g[7][105] = TileType.SPRING
+        g[4][101] = TileType.STAR_COIN // Star Note #2 high sky jump!
 
-        // Stepping-stone mini clouds + Donut Blocks + Hidden 1-UP!
+        // Stepping-stone mini clouds + Hidden 1-UP!
         placeBridge(109, 112, 10)
         g[6][110] = TileType.HIDDEN_ONE_UP
         placeCoinArc(g, 114, 7)
         placeBridge(116, 119, 9)
-        g[9][120] = TileType.DONUT
-        g[9][121] = TileType.DONUT
         placeBridge(123, 126, 11)
         platforms += MovingPlatformDef(startX = 129f, startY = 9.5f, widthTiles = 3, moveRangeX = 4f, moveRangeY = 0f, speed = 2.1f)
 
@@ -688,7 +674,7 @@ object LevelLibrary {
             index = 2,
             worldCode = "1-3",
             name = "Sky Synthway",
-            subtitle = "Beat Blocks, Springs & Cloud Vault",
+            subtitle = "Cloud Bridges & Beat Blocks",
             theme = LevelTheme.SKY_SYNTHWAY,
             musicTrack = MusicTrack.SKY_SYNTH,
             width = w,
@@ -703,7 +689,7 @@ object LevelLibrary {
             movingPlatforms = platforms,
             mainPlayableWidth = mainW,
             warpPipes = warps,
-            starCoinPositions = listOf(63 to 4, 101 to 3, star3)
+            starCoinPositions = listOf(63 to 4, 101 to 4, star3)
         )
     }
 
@@ -763,19 +749,18 @@ object LevelLibrary {
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 41, 11)
         enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 44, 11)
 
-        // Moving platform over lava pit + upper Donut Blocks to Star Note #1!
+        // Moving platform over lava pit + upper bridge to Star Note #1!
         platforms += MovingPlatformDef(startX = 50f, startY = 11f, widthTiles = 3, moveRangeX = 2.5f, moveRangeY = 0f, speed = 1.9f)
-        g[8][50] = TileType.DONUT
-        g[8][51] = TileType.DONUT
-        g[8][52] = TileType.DONUT
-        g[5][51] = TileType.STAR_COIN // Star Note #1 above lava!
+        g[8][50] = TileType.BRIDGE
+        g[8][51] = TileType.BRIDGE
+        g[8][52] = TileType.BRIDGE
+        g[6][51] = TileType.STAR_COIN // Star Note #1 above lava!
 
         // Pipe & lava pillars
         placePipe(g, 60, 9, groundY = 12)
         enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 60, 8)
         placePipe(g, 69, 9, groundY = 12)
         enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 69, 8)
-        g[11][74] = TileType.SPRING
         enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 65, 11)
 
         // Twin lava-crossing moving lifts + Beat Blocks high shortcut!
@@ -803,13 +788,12 @@ object LevelLibrary {
         // Approach bridge
         platforms += MovingPlatformDef(startX = 108f, startY = 11f, widthTiles = 3, moveRangeX = 2.5f, moveRangeY = 0f, speed = 2.0f)
 
-        // Secret Armory Golden Warp Pipe + final supply blocks + Laser Spinner + Spring before Boss!
+        // Secret Armory Golden Warp Pipe + final supply blocks + Laser Spinner before Boss!
         placePipe(g, 116, 10, groundY = 12)
         g[8][122] = TileType.Q_POWER
         g[8][124] = TileType.Q_POWER
         g[11][126] = TileType.HARD
         spinners += LaserSpinnerDef(pivotX = 126, pivotY = 11, orbCount = 3, speedRadPerSec = -2.0f, startAngle = 1.5f)
-        g[11][129] = TileType.SPRING
 
         // Boss arena: Glitch-Diva Mech + Golden Axe Switch at end of bridge!
         enemies += EnemySpawn(EnemyKind.DIVA_BOSS, 145, 9)
@@ -818,14 +802,14 @@ object LevelLibrary {
         // Overhead platform in boss arena for leaping over the boss
         for (x in 139..147) g[7][x] = TileType.BRIDGE
 
-        // Secret Diva Armory Vault (x = 172..192) holding Star Note #3 + Power-Up + P-Switch!
+        // Secret Diva Armory Vault (x = 172..192) holding Star Note #3 + Power-Up!
         val vaultStart = 172
         val vaultEnd = 192
         val star3 = 182 to 7
         placeBonusVault(
             g, vaultStart, vaultEnd, floorRow = 12,
             starX = star3.first, starY = star3.second,
-            withPSwitch = true, withPowerUp = true
+            withPowerUp = true
         )
         warps += WarpPipeDef(
             entryPipeX = 116,
@@ -848,7 +832,7 @@ object LevelLibrary {
             index = 3,
             worldCode = "1-4",
             name = "Diva Castle",
-            subtitle = "Lasers, Cannons & Mech Boss",
+            subtitle = "Lava Fortress & Mech Boss",
             theme = LevelTheme.DIVA_CASTLE,
             musicTrack = MusicTrack.CASTLE,
             width = w,
@@ -864,7 +848,561 @@ object LevelLibrary {
             mainPlayableWidth = mainW,
             warpPipes = warps,
             laserSpinners = spinners,
-            starCoinPositions = listOf(51 to 5, 101 to 6, star3)
+            starCoinPositions = listOf(51 to 6, 101 to 6, star3)
+        )
+    }
+
+    /**
+     * WORLD 2-1: Sakura Harbor — Sunset waterfront piers, high-speed Speed Pads,
+     * Cracked Bass-Block pier vaults, Bullet-Speaker dock cannons & Secret Pier Vault!
+     */
+    private fun buildWorld2_1(): LevelSpec {
+        val mainW = 192
+        val w = 222
+        val g = emptyGrid(w)
+        val enemies = mutableListOf<EnemySpawn>()
+        val platforms = mutableListOf<MovingPlatformDef>()
+        val warps = mutableListOf<WarpPipeDef>()
+        val spinners = mutableListOf<LaserSpinnerDef>()
+
+        // Waterfront piers separated by harbor gaps
+        fillGround(g, 0, 38)
+        fillGround(g, 42, 74)
+        fillGround(g, 80, 118)
+        fillGround(g, 124, 156)
+        fillGround(g, 160, mainW - 1)
+
+        // Opening harbor awning + Power-Up + Multi-Coin Brick
+        g[9][10] = TileType.Q_POWER
+        g[9][12] = TileType.BRICK
+        g[9][13] = TileType.MULTI_COIN_BRICK
+        g[9][14] = TileType.Q_COIN
+        g[9][15] = TileType.BRICK
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 17, 12)
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 22, 12)
+
+        // Pipe dock + Speed Pad launch over first harbor channel!
+        placePipe(g, 26, 10)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 26, 9)
+        g[12][33] = TileType.SPEED_PAD
+        g[12][34] = TileType.SPEED_PAD
+        placeCoinArc(g, 40, 8)
+
+        // Pier 2: Cracked Bass-Block treasure shed + Golden Warp Pipe!
+        for (x in 46..56) g[8][x] = TileType.BRICK
+        g[8][50] = TileType.Q_POWER
+        g[8][53] = TileType.Q_COIN
+        g[12][49] = TileType.CRACKED_BLOCK
+        g[11][49] = TileType.CRACKED_BLOCK
+        g[12][51] = TileType.STAR_COIN // Star Note #1 behind cracked pier wall!
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 45, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 55, 12)
+
+        placePipe(g, 62, 10) // Golden Warp Pipe -> Secret Pier Vault!
+        g[12][71] = TileType.CANNON
+        platforms += MovingPlatformDef(startX = 75f, startY = 10.5f, widthTiles = 3, moveRangeX = 2.5f, moveRangeY = 0f, speed = 2.0f)
+
+        // Pier 3: Concert Mic Checkpoint + Rhythm Beat-Block harbor canopy!
+        g[12][82] = TileType.CHECKPOINT
+        g[8][86] = TileType.BEAT_PINK
+        g[8][87] = TileType.BEAT_PINK
+        g[7][89] = TileType.BEAT_TEAL
+        g[7][90] = TileType.BEAT_TEAL
+        g[6][92] = TileType.BEAT_PINK
+        g[6][93] = TileType.BEAT_PINK
+        g[4][93] = TileType.STAR_COIN // Star Note #2 above sakura skywalk!
+        g[9][97] = TileType.Q_STAR
+        g[9][102] = TileType.HIDDEN_ONE_UP
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 88, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 94, 12)
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 100, 12)
+        placePipe(g, 108, 9)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 108, 8)
+
+        // Twin moving harbor ferries
+        platforms += MovingPlatformDef(startX = 119f, startY = 10.5f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 2.5f, speed = 1.9f)
+        placeCoinArc(g, 121, 6)
+
+        // Pier 4: Speed Pad blitz + Cannon + Pipe gauntlet
+        g[12][128] = TileType.SPEED_PAD
+        g[12][129] = TileType.SPEED_PAD
+        for (x in 132..142) g[8][x] = TileType.BRICK
+        g[8][136] = TileType.Q_POWER
+        g[8][138] = TileType.MULTI_COIN_BRICK
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 135, 12)
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 141, 12)
+        placePipe(g, 147, 10)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 147, 9)
+        g[12][154] = TileType.CANNON
+        placeCoinArc(g, 158, 8)
+
+        // Grand Harbor Finale Stairs & Flagpole!
+        placeStairs(g, 166, 8, ascending = true)
+        for (y in 5..12) g[y][174] = TileType.HARD
+        val flagX = 181
+        placeFlagpole(g, flagX)
+
+        // Secret Pier Vault (x = 198..218) holding Star Note #3!
+        val vaultStart = 198
+        val vaultEnd = 218
+        val star3 = 208 to 7
+        placeBonusVault(g, vaultStart, vaultEnd, floorRow = 13, starX = star3.first, starY = star3.second, withPowerUp = true)
+        warps += WarpPipeDef(
+            entryPipeX = 62,
+            entryPipeTopY = 10,
+            destX = (vaultStart + 2).toFloat(),
+            destY = 12f,
+            isBonusExit = false,
+            destCamMinX = vaultStart.toFloat(),
+            destCamMaxX = (vaultEnd + 1).toFloat()
+        )
+        warps += WarpPipeDef(
+            entryPipeX = vaultEnd - 3,
+            entryPipeTopY = 11,
+            destX = 84f,
+            destY = 12f,
+            isBonusExit = true
+        )
+
+        return LevelSpec(
+            index = 4,
+            worldCode = "2-1",
+            name = "Sakura Harbor",
+            subtitle = "Sunset Piers & Speed Docks",
+            theme = LevelTheme.SAKURA_HARBOR,
+            musicTrack = MusicTrack.OVERWORLD,
+            width = w,
+            height = LEVEL_HEIGHT,
+            timeLimitSec = 400,
+            spawnTileX = 3,
+            spawnTileY = 11,
+            goalTileX = flagX,
+            isCastleBoss = false,
+            tiles = g,
+            enemies = enemies,
+            movingPlatforms = platforms,
+            mainPlayableWidth = mainW,
+            warpPipes = warps,
+            laserSpinners = spinners,
+            starCoinPositions = listOf(51 to 12, 93 to 4, star3)
+        )
+    }
+
+    /**
+     * WORLD 2-2: Cyber Subway — Electric-violet underground metro with Express Speed Pads,
+     * Laser Spinners, Beat-Shell Bowling Alleys, Bullet Cannons & Secret Express Vault!
+     */
+    private fun buildWorld2_2(): LevelSpec {
+        val mainW = 188
+        val w = 218
+        val g = emptyGrid(w)
+        val enemies = mutableListOf<EnemySpawn>()
+        val platforms = mutableListOf<MovingPlatformDef>()
+        val warps = mutableListOf<WarpPipeDef>()
+        val spinners = mutableListOf<LaserSpinnerDef>()
+
+        // Subway tunnel roof
+        for (x in 5..164) g[1][x] = TileType.HARD
+
+        fillGround(g, 0, 46)
+        fillGround(g, 52, 96)
+        fillGround(g, 104, 146)
+        fillGround(g, 152, mainW - 1)
+
+        // Subway station opener
+        g[9][10] = TileType.Q_POWER
+        g[9][12] = TileType.MULTI_COIN_BRICK
+        g[9][14] = TileType.Q_COIN
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 18, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 24, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 26, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 28, 12)
+
+        // First Laser Spinner + Cracked Wall shortcut!
+        g[8][32] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 32, pivotY = 8, orbCount = 4, speedRadPerSec = 2.0f)
+        g[12][38] = TileType.CRACKED_BLOCK
+        g[11][38] = TileType.CRACKED_BLOCK
+        g[12][41] = TileType.STAR_COIN // Star Note #1!
+        g[12][44] = TileType.SPEED_PAD
+
+        // Subway express gap with horizontal train platform
+        platforms += MovingPlatformDef(startX = 48f, startY = 11f, widthTiles = 3, moveRangeX = 2.5f, moveRangeY = 0f, speed = 2.1f)
+        placeCoinArc(g, 49, 7)
+
+        // Station 2: Pipe gauntlet + Golden Warp Pipe -> Secret Express Vault!
+        placePipe(g, 56, 10)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 56, 9)
+        placePipe(g, 66, 9) // Golden Warp Pipe!
+        g[5][61] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 61, pivotY = 5, orbCount = 3, speedRadPerSec = -2.1f)
+        placePipe(g, 80, 10)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 80, 9)
+        g[12][86] = TileType.CHECKPOINT // Mid-subway checkpoint!
+        g[9][89] = TileType.Q_POWER
+        g[9][92] = TileType.Q_STAR
+        g[7][94] = TileType.HIDDEN_ONE_UP
+
+        // Wide metro crossing: Rhythm Beat Blocks + Moving Lift!
+        platforms += MovingPlatformDef(startX = 98f, startY = 11f, widthTiles = 3, moveRangeX = 3f, moveRangeY = 0f, speed = 2.0f)
+        g[7][97] = TileType.BEAT_PINK
+        g[7][98] = TileType.BEAT_PINK
+        g[7][100] = TileType.BEAT_TEAL
+        g[7][101] = TileType.BEAT_TEAL
+        g[4][100] = TileType.STAR_COIN // Star Note #2 high over metro chasm!
+
+        // Express Bullet-Speaker corridor!
+        for (x in 110..136) g[8][x] = TileType.BRICK
+        for (x in 112..134 step 2) g[7][x] = TileType.COIN
+        g[8][120] = TileType.Q_POWER
+        g[12][114] = TileType.SPEED_PAD
+        g[12][115] = TileType.SPEED_PAD
+        g[12][130] = TileType.CANNON
+        g[12][142] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 118, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 124, 12)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 134, 12)
+
+        // Exit elevator to Flagpole
+        platforms += MovingPlatformDef(startX = 148f, startY = 10.5f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 2.8f, speed = 1.9f)
+        placeStairs(g, 162, 7, ascending = true)
+        val flagX = 175
+        placeFlagpole(g, flagX)
+
+        // Secret Express Vault (x = 194..214) holding Star Note #3!
+        val vaultStart = 194
+        val vaultEnd = 214
+        val star3 = 204 to 7
+        placeBonusVault(g, vaultStart, vaultEnd, floorRow = 13, starX = star3.first, starY = star3.second, withPowerUp = true)
+        warps += WarpPipeDef(
+            entryPipeX = 66,
+            entryPipeTopY = 9,
+            destX = (vaultStart + 2).toFloat(),
+            destY = 12f,
+            isBonusExit = false,
+            destCamMinX = vaultStart.toFloat(),
+            destCamMaxX = (vaultEnd + 1).toFloat()
+        )
+        warps += WarpPipeDef(
+            entryPipeX = vaultEnd - 3,
+            entryPipeTopY = 11,
+            destX = 107f,
+            destY = 12f,
+            isBonusExit = true
+        )
+
+        return LevelSpec(
+            index = 5,
+            worldCode = "2-2",
+            name = "Cyber Subway",
+            subtitle = "Express Tunnels & Laser Lines",
+            theme = LevelTheme.CYBER_SUBWAY,
+            musicTrack = MusicTrack.UNDERGROUND,
+            width = w,
+            height = LEVEL_HEIGHT,
+            timeLimitSec = 400,
+            spawnTileX = 3,
+            spawnTileY = 11,
+            goalTileX = flagX,
+            isCastleBoss = false,
+            tiles = g,
+            enemies = enemies,
+            movingPlatforms = platforms,
+            mainPlayableWidth = mainW,
+            warpPipes = warps,
+            laserSpinners = spinners,
+            starCoinPositions = listOf(41 to 12, 100 to 4, star3)
+        )
+    }
+
+    /**
+     * WORLD 2-3: Starlight Concert — Midnight neon sky-stage with Rhythm Beat Bridges,
+     * Moving Concert Lifts, Bullet-Speaker Sky Hops, Backstage VIP Vault & 3 Star Notes!
+     */
+    private fun buildWorld2_3(): LevelSpec {
+        val mainW = 186
+        val w = 216
+        val g = emptyGrid(w)
+        val enemies = mutableListOf<EnemySpawn>()
+        val platforms = mutableListOf<MovingPlatformDef>()
+        val warps = mutableListOf<WarpPipeDef>()
+        val spinners = mutableListOf<LaserSpinnerDef>()
+
+        fun placeBridge(xStart: Int, xEnd: Int, y: Int) {
+            for (x in xStart..xEnd) g[y][x] = TileType.BRIDGE
+        }
+
+        // Opening concert stage
+        fillGround(g, 0, 18)
+        g[9][10] = TileType.Q_POWER
+        g[9][12] = TileType.MULTI_COIN_BRICK
+        g[12][15] = TileType.SPEED_PAD
+
+        // First neon sky-stage + Beat Block bridge!
+        placeBridge(21, 31, 10)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 26, 9)
+        g[9][34] = TileType.BEAT_PINK
+        g[9][35] = TileType.BEAT_PINK
+        g[8][37] = TileType.BEAT_TEAL
+        g[8][38] = TileType.BEAT_TEAL
+        g[7][40] = TileType.BEAT_PINK
+        g[7][41] = TileType.BEAT_PINK
+        g[4][41] = TileType.STAR_COIN // Star Note #1!
+
+        placeBridge(44, 58, 9)
+        g[5][50] = TileType.Q_POWER
+        g[5][52] = TileType.Q_COIN
+        g[8][57] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 48, 8)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 54, 8)
+
+        // Moving concert shuttle
+        platforms += MovingPlatformDef(startX = 62f, startY = 10f, widthTiles = 3, moveRangeX = 4.2f, moveRangeY = 0f, speed = 2.1f)
+        placeCoinArc(g, 64, 6)
+
+        // Center Arena Stage + Concert Mic Checkpoint + Laser Spotlight!
+        placeBridge(72, 90, 10)
+        g[9][74] = TileType.CHECKPOINT
+        g[6][80] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 80, pivotY = 6, orbCount = 4, speedRadPerSec = 1.9f)
+        placeBridge(76, 86, 6)
+        g[6][81] = TileType.Q_STAR
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 78, 9)
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 85, 9)
+
+        // Vertical concert lift tower
+        platforms += MovingPlatformDef(startX = 93f, startY = 10f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 3.2f, speed = 1.9f)
+
+        // High sky Beat-Block melody run -> Star Note #2!
+        placeBridge(99, 112, 8)
+        g[4][104] = TileType.HIDDEN_ONE_UP
+        g[7][111] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 103, 7)
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 108, 7)
+
+        g[8][115] = TileType.BEAT_TEAL
+        g[8][116] = TileType.BEAT_TEAL
+        g[7][118] = TileType.BEAT_PINK
+        g[7][119] = TileType.BEAT_PINK
+        g[5][119] = TileType.STAR_COIN // Star Note #2!
+        g[8][121] = TileType.BEAT_TEAL
+        g[8][122] = TileType.BEAT_TEAL
+
+        // Twin sky platforms + Speed Pad Encore runway!
+        platforms += MovingPlatformDef(startX = 126f, startY = 9.5f, widthTiles = 3, moveRangeX = 3.8f, moveRangeY = 0f, speed = 2.2f)
+        placeBridge(136, 154, 10)
+        g[6][143] = TileType.Q_POWER
+        g[9][146] = TileType.SPEED_PAD
+        g[9][147] = TileType.SPEED_PAD
+        g[9][153] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 141, 9)
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 149, 9)
+
+        // Landing Festival Stage + Backstage VIP Golden Warp Pipe + Flagpole!
+        fillGround(g, 158, mainW - 1)
+        placePipe(g, 161, 11) // Golden Warp Pipe -> Backstage VIP Vault!
+        placeStairs(g, 166, 7, ascending = true)
+        val flagX = 176
+        placeFlagpole(g, flagX)
+
+        // Backstage VIP Vault (x = 192..212) holding Star Note #3!
+        val vaultStart = 192
+        val vaultEnd = 212
+        val star3 = 202 to 6
+        placeBonusVault(g, vaultStart, vaultEnd, floorRow = 13, starX = star3.first, starY = star3.second, withPowerUp = true)
+        warps += WarpPipeDef(
+            entryPipeX = 161,
+            entryPipeTopY = 11,
+            destX = (vaultStart + 2).toFloat(),
+            destY = 12f,
+            isBonusExit = false,
+            destCamMinX = vaultStart.toFloat(),
+            destCamMaxX = (vaultEnd + 1).toFloat()
+        )
+        warps += WarpPipeDef(
+            entryPipeX = vaultEnd - 3,
+            entryPipeTopY = 11,
+            destX = 164f,
+            destY = 12f,
+            isBonusExit = true
+        )
+
+        return LevelSpec(
+            index = 6,
+            worldCode = "2-3",
+            name = "Starlight Concert",
+            subtitle = "Midnight Festival & Beat Bridges",
+            theme = LevelTheme.STARLIGHT_CONCERT,
+            musicTrack = MusicTrack.SKY_SYNTH,
+            width = w,
+            height = LEVEL_HEIGHT,
+            timeLimitSec = 400,
+            spawnTileX = 3,
+            spawnTileY = 11,
+            goalTileX = flagX,
+            isCastleBoss = false,
+            tiles = g,
+            enemies = enemies,
+            movingPlatforms = platforms,
+            mainPlayableWidth = mainW,
+            warpPipes = warps,
+            laserSpinners = spinners,
+            starCoinPositions = listOf(41 to 4, 119 to 5, star3)
+        )
+    }
+
+    /**
+     * WORLD 2-4: Encore Fortress — Grand Finale obsidian-gold Synth Citadel!
+     * Twin Laser Spinners, Bullet Cannons, Rhythm Beat Lava Crossing, Secret Royal Armory & Encore Boss!
+     */
+    private fun buildWorld2_4(): LevelSpec {
+        val mainW = 166
+        val w = 196
+        val g = emptyGrid(w)
+        val enemies = mutableListOf<EnemySpawn>()
+        val platforms = mutableListOf<MovingPlatformDef>()
+        val warps = mutableListOf<WarpPipeDef>()
+        val spinners = mutableListOf<LaserSpinnerDef>()
+
+        // Royal Citadel roof
+        for (x in 0 until w) {
+            g[0][x] = TileType.HARD
+            g[1][x] = TileType.HARD
+        }
+
+        // Lava moat across main fortress
+        for (x in 0 until mainW) {
+            g[14][x] = TileType.LAVA
+            g[13][x] = TileType.LAVA
+        }
+
+        // Solid citadel islands
+        fillGround(g, 0, 22, topRow = 12)
+        fillGround(g, 28, 50, topRow = 12)
+        fillGround(g, 58, 78, topRow = 12)
+        fillGround(g, 86, 108, topRow = 12)
+        fillGround(g, 114, 130, topRow = 12)
+        // Grand Boss Arena (131..152) matching axe bridge collapse mechanics!
+        fillGround(g, 131, 135, topRow = 11)
+        for (x in 136..151) g[11][x] = TileType.BRIDGE
+        fillGround(g, 152, mainW - 1, topRow = 11)
+
+        // Opening royal armory
+        g[8][9] = TileType.Q_POWER
+        g[8][11] = TileType.MULTI_COIN_BRICK
+        g[8][13] = TileType.Q_POWER
+        g[11][18] = TileType.SPEED_PAD
+        g[11][19] = TileType.SPEED_PAD
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 16, 11)
+
+        // First lava gap: Beat Blocks + bridge
+        g[11][24] = TileType.BRIDGE
+        g[11][25] = TileType.BRIDGE
+        g[11][26] = TileType.BRIDGE
+        placeCoinArc(g, 25, 8)
+
+        // Twin Laser Corridor!
+        for (x in 31..46) g[7][x] = TileType.BRICK
+        g[7][38] = TileType.Q_POWER
+        g[11][35] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 35, pivotY = 11, orbCount = 4, speedRadPerSec = 2.05f)
+        g[11][43] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 43, pivotY = 11, orbCount = 4, speedRadPerSec = -2.05f, startAngle = 1.6f)
+        g[11][49] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 39, 11)
+
+        // Lava Chasm 2: Moving platform + Rhythm Beat Blocks to Star Note #1!
+        platforms += MovingPlatformDef(startX = 52f, startY = 11f, widthTiles = 3, moveRangeX = 2.5f, moveRangeY = 0f, speed = 2.1f)
+        g[8][52] = TileType.BEAT_PINK
+        g[8][53] = TileType.BEAT_PINK
+        g[8][55] = TileType.BEAT_TEAL
+        g[8][56] = TileType.BEAT_TEAL
+        g[5][54] = TileType.STAR_COIN // Star Note #1!
+
+        // Citadel Pipe & Cannon Hall
+        placePipe(g, 62, 9, groundY = 12)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 62, 8)
+        placePipe(g, 71, 9, groundY = 12)
+        enemies += EnemySpawn(EnemyKind.SPEAKER_PLANT, 71, 8)
+        g[11][76] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 67, 11)
+
+        // Vertical lava lift
+        platforms += MovingPlatformDef(startX = 80f, startY = 11f, widthTiles = 3, moveRangeX = 0f, moveRangeY = 2.6f, speed = 2.0f)
+
+        // Mid-Fortress Concert Mic Checkpoint + Cracked Vault for Star Note #2!
+        g[11][87] = TileType.CHECKPOINT
+        for (x in 92..104) g[8][x] = TileType.BRICK
+        g[8][95] = TileType.Q_STAR
+        g[8][99] = TileType.Q_ONE_UP
+        g[11][96] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 96, pivotY = 11, orbCount = 4, speedRadPerSec = 2.15f)
+        g[7][101] = TileType.CRACKED_BLOCK
+        g[6][101] = TileType.CRACKED_BLOCK
+        g[6][103] = TileType.STAR_COIN // Star Note #2!
+        g[11][107] = TileType.CANNON
+        enemies += EnemySpawn(EnemyKind.GLITCH_BOT, 93, 11)
+        enemies += EnemySpawn(EnemyKind.BEAT_SHELL, 100, 11)
+
+        // Final lava bridge lift
+        platforms += MovingPlatformDef(startX = 110f, startY = 11f, widthTiles = 3, moveRangeX = 2.2f, moveRangeY = 0f, speed = 2.1f)
+
+        // Pre-Boss Secret Royal Armory Warp Pipe + Supplies + Laser Spinner!
+        placePipe(g, 116, 10, groundY = 12)
+        g[8][122] = TileType.Q_POWER
+        g[8][124] = TileType.Q_POWER
+        g[11][126] = TileType.HARD
+        spinners += LaserSpinnerDef(pivotX = 126, pivotY = 11, orbCount = 4, speedRadPerSec = -2.2f)
+
+        // Encore Glitch-Diva Mech Boss + Golden Axe!
+        enemies += EnemySpawn(EnemyKind.DIVA_BOSS, 145, 9)
+        val axeX = 152
+        g[10][axeX] = TileType.AXE_SWITCH
+        for (x in 139..147) g[7][x] = TileType.BRIDGE
+
+        // Secret Royal Encore Vault (x = 172..192) holding Star Note #3 + Power-Up!
+        val vaultStart = 172
+        val vaultEnd = 192
+        val star3 = 182 to 7
+        placeBonusVault(g, vaultStart, vaultEnd, floorRow = 12, starX = star3.first, starY = star3.second, withPowerUp = true)
+        warps += WarpPipeDef(
+            entryPipeX = 116,
+            entryPipeTopY = 10,
+            destX = (vaultStart + 2).toFloat(),
+            destY = 11f,
+            isBonusExit = false,
+            destCamMinX = vaultStart.toFloat(),
+            destCamMaxX = (vaultEnd + 1).toFloat()
+        )
+        warps += WarpPipeDef(
+            entryPipeX = vaultEnd - 3,
+            entryPipeTopY = 10,
+            destX = 120f,
+            destY = 11f,
+            isBonusExit = true
+        )
+
+        return LevelSpec(
+            index = 7,
+            worldCode = "2-4",
+            name = "Encore Fortress",
+            subtitle = "Royal Citadel & Final Boss",
+            theme = LevelTheme.ENCORE_FORTRESS,
+            musicTrack = MusicTrack.CASTLE,
+            width = w,
+            height = LEVEL_HEIGHT,
+            timeLimitSec = 400,
+            spawnTileX = 3,
+            spawnTileY = 10,
+            goalTileX = axeX,
+            isCastleBoss = true,
+            tiles = g,
+            enemies = enemies,
+            movingPlatforms = platforms,
+            mainPlayableWidth = mainW,
+            warpPipes = warps,
+            laserSpinners = spinners,
+            starCoinPositions = listOf(54 to 5, 103 to 6, star3)
         )
     }
 }

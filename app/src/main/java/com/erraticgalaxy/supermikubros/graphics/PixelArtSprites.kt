@@ -18,7 +18,11 @@ enum class LevelTheme {
     MELODY_MEADOW,
     NEON_UNDERGROUND,
     SKY_SYNTHWAY,
-    DIVA_CASTLE
+    DIVA_CASTLE,
+    SAKURA_HARBOR,
+    CYBER_SUBWAY,
+    STARLIGHT_CONCERT,
+    ENCORE_FORTRESS
 }
 
 /**
@@ -322,10 +326,6 @@ object PixelArtSprites {
                 "ENEMY_BULLET_R" -> buildSynthBulletSprite(animFrame % 2, facingRight = true)
                 "BOSS" -> buildBossSprite(animFrame % 2)
                 "AXE" -> buildAxeSwitchSprite(animFrame % 2)
-                "SPRING" -> buildSpringTile(compressed = false)
-                "SPRING_COMP" -> buildSpringTile(compressed = true)
-                "DONUT" -> buildDonutTile(shaking = animFrame % 2 == 1)
-                "P_SWITCH" -> buildPSwitchTile(animFrame % 2)
                 "CHECKPOINT_OFF" -> buildCheckpointTile(active = false, animFrame % 2)
                 "CHECKPOINT_ON" -> buildCheckpointTile(active = true, animFrame % 2)
                 "STAR_COIN" -> buildStarCoinSprite(animFrame % 4)
@@ -376,6 +376,36 @@ object PixelArtSprites {
                 p.color = Color.parseColor("#545A75"); c.drawRect(1f, 1f, 6f, 6f, p); c.drawRect(9f, 1f, 14f, 6f, p)
                 p.color = Color.parseColor("#FF4D8D"); c.drawRect(0f, 0f, 16f, 1f, p)
             }
+            LevelTheme.SAKURA_HARBOR -> {
+                // Warm wooden pier planks + cherry-blossom pink trim
+                p.color = Color.parseColor("#7C3F2C"); c.drawRect(0f, 0f, 16f, 16f, p)
+                p.color = Color.parseColor("#4A2018"); c.drawRect(0f, 8f, 16f, 9f, p); c.drawRect(7f, 4f, 8f, 16f, p)
+                p.color = Color.parseColor("#A55A42"); c.drawRect(1f, 5f, 6f, 7f, p); c.drawRect(9f, 10f, 14f, 14f, p)
+                p.color = Color.parseColor("#FF85B3"); c.drawRect(0f, 0f, 16f, 3f, p)
+                p.color = Color.parseColor("#FFD1E3"); c.drawRect(2f, 1f, 6f, 2f, p); c.drawRect(10f, 1f, 14f, 2f, p)
+            }
+            LevelTheme.CYBER_SUBWAY -> {
+                // Sleek electric-violet subway steel tiles with gold rail stripe
+                p.color = Color.parseColor("#1D1B38"); c.drawRect(0f, 0f, 16f, 16f, p)
+                p.color = Color.parseColor("#0D0B1F"); c.drawRect(0f, 7f, 16f, 8f, p); c.drawRect(7f, 0f, 8f, 16f, p)
+                p.color = Color.parseColor("#FFD54F"); c.drawRect(0f, 0f, 16f, 2f, p)
+                p.color = Color.parseColor("#3B2F6B"); c.drawRect(1f, 3f, 6f, 6f, p); c.drawRect(9f, 9f, 14f, 14f, p)
+            }
+            LevelTheme.STARLIGHT_CONCERT -> {
+                // Midnight neon stage deck with cyan & magenta concert LED strip
+                p.color = Color.parseColor("#141C3A"); c.drawRect(0f, 0f, 16f, 16f, p)
+                p.color = Color.parseColor("#25356B"); c.drawRect(1f, 3f, 15f, 13f, p)
+                p.color = Color.parseColor("#63FFF4"); c.drawRect(0f, 0f, 8f, 2f, p)
+                p.color = Color.parseColor("#FF4D8D"); c.drawRect(8f, 0f, 16f, 2f, p)
+                p.color = Color.parseColor("#FFD54F"); c.drawRect(3f, 7f, 5f, 9f, p); c.drawRect(11f, 7f, 13f, 9f, p)
+            }
+            LevelTheme.ENCORE_FORTRESS -> {
+                // Royal obsidian-gold final boss citadel masonry
+                p.color = Color.parseColor("#2A1838"); c.drawRect(0f, 0f, 16f, 16f, p)
+                p.color = Color.parseColor("#14091E"); c.drawRect(0f, 7f, 16f, 8f, p); c.drawRect(7f, 0f, 8f, 8f, p); c.drawRect(14f, 8f, 16f, 16f, p)
+                p.color = Color.parseColor("#4B2863"); c.drawRect(1f, 2f, 6f, 6f, p); c.drawRect(9f, 2f, 14f, 6f, p)
+                p.color = Color.parseColor("#FFD54F"); c.drawRect(0f, 0f, 16f, 2f, p)
+            }
         }
         return bmp
     }
@@ -389,6 +419,10 @@ object PixelArtSprites {
             LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#2B6CB0")
             LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#E86A92")
             LevelTheme.DIVA_CASTLE -> Color.parseColor("#5B5F7A")
+            LevelTheme.SAKURA_HARBOR -> Color.parseColor("#D96B8A")
+            LevelTheme.CYBER_SUBWAY -> Color.parseColor("#6D28D9")
+            LevelTheme.STARLIGHT_CONCERT -> Color.parseColor("#0D9488")
+            LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#7E22CE")
         }
         val light = blendColor(main, Color.WHITE, 0.3f)
         val dark = blendColor(main, Color.BLACK, 0.45f)
@@ -455,6 +489,10 @@ object PixelArtSprites {
             LevelTheme.NEON_UNDERGROUND -> Color.parseColor("#354F8C")
             LevelTheme.SKY_SYNTHWAY -> Color.parseColor("#738CE6")
             LevelTheme.DIVA_CASTLE -> Color.parseColor("#4E4B66")
+            LevelTheme.SAKURA_HARBOR -> Color.parseColor("#9D4E6E")
+            LevelTheme.CYBER_SUBWAY -> Color.parseColor("#4C1D95")
+            LevelTheme.STARLIGHT_CONCERT -> Color.parseColor("#1D4ED8")
+            LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#581C87")
         }
         p.color = Color.parseColor("#161A26"); c.drawRect(0f, 0f, 16f, 16f, p)
         p.color = base; c.drawRect(1f, 1f, 15f, 15f, p)
@@ -469,7 +507,12 @@ object PixelArtSprites {
         val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint()
-        val main = if (theme == LevelTheme.DIVA_CASTLE) Color.parseColor("#C83E6B") else Color.parseColor("#1BC49E")
+        val main = when (theme) {
+            LevelTheme.DIVA_CASTLE, LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#C83E6B")
+            LevelTheme.SAKURA_HARBOR -> Color.parseColor("#EC4899")
+            LevelTheme.CYBER_SUBWAY -> Color.parseColor("#7C3AED")
+            else -> Color.parseColor("#1BC49E")
+        }
         val hi = blendColor(main, Color.WHITE, 0.45f)
         val dark = blendColor(main, Color.BLACK, 0.45f)
         val border = Color.parseColor("#0B2A26")
@@ -502,7 +545,12 @@ object PixelArtSprites {
         val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint()
-        val main = if (theme == LevelTheme.DIVA_CASTLE) Color.parseColor("#FF5C8A") else Color.parseColor("#39C5BB")
+        val main = when (theme) {
+            LevelTheme.DIVA_CASTLE, LevelTheme.ENCORE_FORTRESS -> Color.parseColor("#FF5C8A")
+            LevelTheme.SAKURA_HARBOR -> Color.parseColor("#F472B6")
+            LevelTheme.CYBER_SUBWAY -> Color.parseColor("#FFD54F")
+            else -> Color.parseColor("#39C5BB")
+        }
         p.color = Color.parseColor("#182034"); c.drawRect(0f, 0f, 16f, 7f, p)
         p.color = main; c.drawRect(0f, 1f, 16f, 5f, p)
         p.color = Color.WHITE; c.drawRect(1f, 1f, 15f, 2f, p)
@@ -699,65 +747,6 @@ object PixelArtSprites {
         p.color = if (frame == 0) Color.parseColor("#FFD54F") else Color.parseColor("#FFF59D")
         c.drawRect(2f, 2f, 12f, 8f, p)
         p.color = Color.parseColor("#FF4D8D"); c.drawRect(4f, 4f, 8f, 6f, p)
-        return bmp
-    }
-
-    private fun buildSpringTile(compressed: Boolean): Bitmap {
-        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint()
-        val topY = if (compressed) 7f else 2f
-        // Base plate
-        p.color = Color.parseColor("#1E293B"); c.drawRect(1f, 13f, 15f, 16f, p)
-        p.color = Color.parseColor("#39C5BB"); c.drawRect(2f, 13f, 14f, 14f, p)
-        // Metallic spring coils
-        p.color = Color.parseColor("#E2E8F0")
-        c.drawRect(4f, topY + 4f, 12f, topY + 6f, p)
-        if (!compressed) {
-            c.drawRect(5f, topY + 7f, 11f, topY + 9f, p)
-            c.drawRect(4f, topY + 10f, 12f, topY + 11f, p)
-        } else {
-            c.drawRect(4f, topY + 5f, 12f, topY + 6f, p)
-        }
-        // Bright neon musical drum-pad cap
-        p.color = Color.parseColor("#4A0823"); c.drawRect(0f, topY, 16f, topY + 4f, p)
-        p.color = Color.parseColor("#FF4D8D"); c.drawRect(1f, topY + 1f, 15f, topY + 3f, p)
-        p.color = Color.parseColor("#FFD54F"); c.drawRect(3f, topY + 1f, 13f, topY + 2f, p)
-        return bmp
-    }
-
-    private fun buildDonutTile(shaking: Boolean): Bitmap {
-        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint()
-        p.color = Color.parseColor("#5C2D16"); c.drawRect(0f, 0f, 16f, 14f, p)
-        p.color = if (shaking) Color.parseColor("#FF6B6B") else Color.parseColor("#F59E0B")
-        c.drawRect(1f, 1f, 15f, 12f, p)
-        p.color = if (shaking) Color.parseColor("#FFD54F") else Color.parseColor("#FDE68A")
-        c.drawRect(2f, 2f, 14f, 5f, p)
-        // Center donut ring cutout
-        p.color = Color.parseColor("#3B1B0C"); c.drawRect(6f, 5f, 10f, 9f, p)
-        p.color = Color.parseColor("#FFFBEB"); c.drawRect(7f, 6f, 9f, 8f, p)
-        return bmp
-    }
-
-    private fun buildPSwitchTile(frame: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint()
-        // Pedestal base
-        p.color = Color.parseColor("#1E293B"); c.drawRect(1f, 11f, 15f, 16f, p)
-        p.color = Color.parseColor("#94A3B8"); c.drawRect(2f, 12f, 14f, 15f, p)
-        // Chunky blue P-Button cap
-        p.color = Color.parseColor("#1E3A8A"); c.drawRect(2f, 3f, 14f, 12f, p)
-        p.color = if (frame == 0) Color.parseColor("#3B82F6") else Color.parseColor("#60A5FA")
-        c.drawRect(3f, 4f, 13f, 11f, p)
-        // Crisp white "P" letter
-        p.color = Color.WHITE
-        c.drawRect(6f, 5f, 7f, 10f, p)
-        c.drawRect(7f, 5f, 10f, 6f, p)
-        c.drawRect(9f, 6f, 10f, 8f, p)
-        c.drawRect(7f, 7f, 9f, 8f, p)
         return bmp
     }
 

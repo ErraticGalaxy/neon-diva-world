@@ -176,50 +176,111 @@ class GameSurfaceView @JvmOverloads constructor(
         lastLayoutScale = scale
         lastLayoutMode = mode
 
-        val marginX = (14f * density).coerceAtLeast(w * 0.02f)
-        val marginBottom = if (mode == ControlLayoutMode.RAISED_STAGE) (8f * density) else (14f * density)
-        val bottomY = h - marginBottom
-
-        val maxCtrlH = if (mode == ControlLayoutMode.RAISED_STAGE) {
-            (h * 0.23f * scale).coerceAtMost(h * 0.28f)
-        } else {
-            min(h * 0.32f, 118f * density * scale)
-        }
+        val m = computeControlMetrics(w, h, density, scale, mode)
+        val bottomY = h - m.marginBottom
 
         // Large, big-finger-friendly D-Pad tucked neatly at the bottom
-        val dpadW = (88f * density * scale).coerceIn(w * 0.12f, min(w * 0.20f, 134f * density * scale))
-        val dpadH = (78f * density * scale).coerceIn(h * 0.17f, maxCtrlH)
-        val dpadGap = 10f * density
-        leftBtn.set(marginX, bottomY - dpadH, marginX + dpadW, bottomY)
-        rightBtn.set(leftBtn.right + dpadGap, bottomY - dpadH, leftBtn.right + dpadGap + dpadW, bottomY)
+        leftBtn.set(m.marginX, bottomY - m.dpadH, m.marginX + m.dpadW, bottomY)
+        rightBtn.set(leftBtn.right + m.dpadGap, bottomY - m.dpadH, leftBtn.right + m.dpadGap + m.dpadW, bottomY)
         dpadSplitX = (leftBtn.right + rightBtn.left) * 0.5f
 
         // Spacious Analog Joystick
-        analogRadius = (66f * density * scale).coerceIn(h * 0.14f, maxCtrlH * 0.62f)
-        analogCenterX = marginX + analogRadius * 1.2f
+        analogRadius = m.analogRadius
+        analogCenterX = m.marginX + analogRadius * 1.2f
         analogCenterY = bottomY - analogRadius * 0.85f
         analogKnobX = analogCenterX
         analogKnobY = analogCenterY
 
         // Large, chunky right-side arcade buttons: JUMP (A) and RUN/FIRE (B)
-        val btnSize = (78f * density * scale).coerceIn(h * 0.17f, maxCtrlH)
-        val btnGap = 16f * density
         jumpBtn.set(
-            w - marginX - btnSize,
-            bottomY - btnSize,
-            w - marginX,
+            w - m.marginX - m.btnSize,
+            bottomY - m.btnSize,
+            w - m.marginX,
             bottomY
         )
         runBtn.set(
-            jumpBtn.left - btnGap - btnSize,
-            bottomY - btnSize * 0.94f,
-            jumpBtn.left - btnGap,
-            bottomY + btnSize * 0.02f
+            jumpBtn.left - m.btnGap - m.btnSize,
+            bottomY - m.btnSize * 0.94f,
+            jumpBtn.left - m.btnGap,
+            bottomY + m.btnSize * 0.02f
         )
 
         // Comfortable top-right Pause button
-        val pSize = (46f * density).coerceIn(h * 0.10f, 66f * density)
-        pauseBtn.set(w - marginX - pSize, 10f * density, w - marginX, 10f * density + pSize)
+        val topPad = safeClamp(10f * density, 4f, h * 0.03f)
+        pauseBtn.set(w - m.marginX - m.pauseSize, topPad, w - m.marginX, topPad + m.pauseSize)
+    }
+
+    data class ControlMetrics(
+        val marginX: Float,
+        val marginBottom: Float,
+        val dpadW: Float,
+        val dpadH: Float,
+        val dpadGap: Float,
+        val analogRadius: Float,
+        val btnSize: Float,
+        val btnGap: Float,
+        val pauseSize: Float
+    )
+
+    companion object {
+        private fun safeClamp(value: Float, minVal: Float, maxVal: Float): Float {
+            val lo = min(minVal, maxVal)
+            val hi = max(minVal, maxVal)
+            return value.coerceIn(lo, hi)
+        }
+
+        fun computeControlMetrics(
+            w: Float,
+            h: Float,
+            rawDensity: Float,
+            rawScale: Float,
+            mode: ControlLayoutMode
+        ): ControlMetrics {
+            val density = rawDensity.coerceAtLeast(1f)
+            val scale = rawScale.coerceIn(0.75f, 1.50f)
+
+            val marginX = safeClamp(14f * density, w * 0.015f, w * 0.04f)
+            val marginBottom = if (mode == ControlLayoutMode.RAISED_STAGE) {
+                safeClamp(8f * density, 4f, h * 0.03f)
+            } else {
+                safeClamp(14f * density, 6f, h * 0.04f)
+            }
+
+            // Cap control height to available deck / screen height while keeping physical dp sizing
+            // comfortable on both phones AND large tablets (never producing an empty coerceIn range).
+            val maxCtrlH = if (mode == ControlLayoutMode.RAISED_STAGE) {
+                min(h * 0.27f, max(h * 0.22f, 64f * density))
+            } else {
+                min(h * 0.32f, 118f * density * scale)
+            }.coerceAtLeast(24f)
+
+            val dpadWCap = min(w * 0.20f, 134f * density * scale).coerceAtLeast(24f)
+            val dpadW = safeClamp(88f * density * scale, min(52f * density, dpadWCap), dpadWCap)
+
+            val dpadH = safeClamp(78f * density * scale, min(48f * density, maxCtrlH), maxCtrlH)
+            val dpadGap = safeClamp(10f * density, 4f, w * 0.025f)
+
+            val analogCap = min(maxCtrlH * 0.58f, 82f * density * scale).coerceAtLeast(18f)
+            val analogRadius = safeClamp(54f * density * scale, min(36f * density, analogCap), analogCap)
+
+            val btnSize = safeClamp(78f * density * scale, min(48f * density, maxCtrlH), maxCtrlH)
+            val btnGap = safeClamp(16f * density, 6f, w * 0.035f)
+
+            val pauseCap = min(66f * density, h * 0.14f).coerceAtLeast(24f)
+            val pauseSize = safeClamp(46f * density, min(36f * density, pauseCap), pauseCap)
+
+            return ControlMetrics(
+                marginX = marginX,
+                marginBottom = marginBottom,
+                dpadW = dpadW,
+                dpadH = dpadH,
+                dpadGap = dpadGap,
+                analogRadius = analogRadius,
+                btnSize = btnSize,
+                btnGap = btnGap,
+                pauseSize = pauseSize
+            )
+        }
     }
 
     private fun gameLoop() {

@@ -1,6 +1,8 @@
 package com.erraticgalaxy.supermikubros
 
+import com.erraticgalaxy.supermikubros.data.ControlLayoutMode
 import com.erraticgalaxy.supermikubros.game.GameEngine
+import com.erraticgalaxy.supermikubros.game.GameSurfaceView
 import com.erraticgalaxy.supermikubros.game.InputState
 import com.erraticgalaxy.supermikubros.game.LevelLibrary
 import com.erraticgalaxy.supermikubros.game.PowerState
@@ -119,5 +121,33 @@ class SuperMikuBrosUnitTest {
         assertTrue(pre.isPrerelease)
         assertEquals("super-miku-bros-v0.1.0-prealpha-debug.apk", pre.apkFileName)
         assertEquals(null, GitHubUpdater.parseReleasesListJson(sampleArrayJson, includePrereleases = false))
+    }
+
+    @Test
+    fun controlMetricsNeverCrashAcrossPhonesTabletsAndSplitScreen() {
+        val configs = listOf(
+            Triple(1280f, 720f, 2.0f),   // Compact phone
+            Triple(2400f, 1080f, 3.0f),  // Modern phone
+            Triple(1920f, 1200f, 1.5f),  // 10-inch tablet
+            Triple(2304f, 1440f, 1.75f), // Exact tablet geometry that previously threw empty-range coerceIn
+            Triple(2560f, 1600f, 2.0f),  // High-res tablet
+            Triple(2960f, 1848f, 2.0f),  // Ultra-large tablet
+            Triple(400f, 240f, 2.0f)     // Tiny split-screen window
+        )
+        val scales = listOf(0.75f, 1.0f, 1.25f, 1.50f)
+
+        for ((w, h, density) in configs) {
+            for (scale in scales) {
+                for (mode in ControlLayoutMode.entries) {
+                    val m = GameSurfaceView.computeControlMetrics(w, h, density, scale, mode)
+                    assertTrue("dpadW must be > 0 for $w x $h @ $density ($mode, $scale)", m.dpadW > 0f)
+                    assertTrue("dpadH must be > 0 for $w x $h @ $density ($mode, $scale)", m.dpadH > 0f)
+                    assertTrue("btnSize must be > 0 for $w x $h @ $density ($mode, $scale)", m.btnSize > 0f)
+                    assertTrue("analogRadius must be > 0 for $w x $h @ $density ($mode, $scale)", m.analogRadius > 0f)
+                    assertTrue("pauseSize must be > 0 for $w x $h @ $density ($mode, $scale)", m.pauseSize > 0f)
+                    assertTrue("D-pad must stay left of center on $w x $h", m.marginX + m.dpadW * 2 + m.dpadGap < w * 0.55f)
+                }
+            }
+        }
     }
 }

@@ -152,7 +152,9 @@ class PixelBlockDrawable(
                 // Classic 2-row staggered Super Mario Bros. brick masonry!
                 val mortarW = (2.2f * density).coerceAtLeast(2.5f)
                 val midY = faceTop + faceH * 0.5f
-                val brickSpan = (32f * density).coerceIn(faceW * 0.18f, faceW * 0.34f)
+                val minSpan = (faceW * 0.18f).coerceAtLeast(8f)
+                val maxSpan = (faceW * 0.34f).coerceAtLeast(minSpan)
+                val brickSpan = (32f * density).coerceIn(minSpan, maxSpan)
 
                 // Horizontal mortar seam
                 detailPaint.color = mortarCol

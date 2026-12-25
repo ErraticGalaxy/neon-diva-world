@@ -61,10 +61,10 @@ enum class MiniGameKind(
     ),
     PIXEL_DRAW(
         id = "pixel_draw",
-        title = "DIVA PIXEL STUDIO",
+        title = "DIVA STUDIO PRO",
         icon = "🎨",
-        subtitle = "Freehand & Pixel Art Pad",
-        description = "Sketch Miku art with neon brushes, rainbow ink & tracing guides — save to earn DP!",
+        subtitle = "Coloring Book & Art Studio",
+        description = "Color 6 Miku & Castle pages with Paint Bucket, Neon, Stamps & Mirror mode — earn +40 DP!",
         accentHex = "#38BDF8",
         buttonStyle = BlockStyle.MARIO_BRICK_TEAL,
         unitSuffix = "ART"

@@ -25,6 +25,11 @@
         android:theme="@style/Theme.SuperMikuBros"
         android:hardwareAccelerated="true">
 
+        <!-- Google AdMob App ID (currently Google's official Test App ID; swap with your live AdMob App ID before Play Store launch) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+
         <!-- Splash Screen (Launcher Activity) -->
         <activity
             android:name=".ui.SplashActivity"

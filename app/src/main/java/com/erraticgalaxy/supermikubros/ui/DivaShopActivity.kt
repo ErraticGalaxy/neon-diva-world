@@ -80,6 +80,27 @@ class DivaShopActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
+        header.addView(
+            RetroUi.brickButton(this, "🎬 +${com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP} DP", BlockStyle.PIPE_EMERALD, textSizeSp = 9.5f) {
+                com.erraticgalaxy.supermikubros.ads.AdManager.showRewarded(
+                    activity = this,
+                    onRewardEarned = {
+                        shop.addPoints(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP)
+                        ChiptuneEngine.playSfx(SfxType.SHOP_BUY)
+                        Toast.makeText(
+                            this,
+                            "+${com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP} 💎 Diva Points earned!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        renderAll(rebuildTabs = false)
+                    }
+                )
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = RetroUi.dp(context, 8f)
+                }
+            }
+        )
         balanceBadge = RetroUi.pillBadge(this, "💎 0 DP", RetroUi.GOLD, 11f)
         header.addView(balanceBadge)
         rootLayout.addView(header)
@@ -157,6 +178,7 @@ class DivaShopActivity : AppCompatActivity() {
         super.onResume()
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
+        com.erraticgalaxy.supermikubros.ads.AdManager.preloadRewarded(this)
         ChiptuneEngine.setPaused(false)
         previewStage.setRunning(true)
         renderAll(rebuildTabs = true)

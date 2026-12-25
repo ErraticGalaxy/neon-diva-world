@@ -340,16 +340,18 @@ class GameActivity : AppCompatActivity() {
 
         if (hasNext) {
             addBrickModalBtn(card, "▶ NEXT WORLD (${LevelLibrary.allLevelsMeta[levelIdx + 1].worldCode})", BlockStyle.QUESTION_GOLD) {
-                gameView.updateEngine {
-                    it.loadLevel(
-                        index = levelIdx + 1,
-                        resetScore = false,
-                        keepPower = true,
-                        existingStarMask = existingStarsForLevel(levelIdx + 1)
-                    )
+                com.erraticgalaxy.supermikubros.ads.AdManager.maybeShowInterstitialAfterStageClear(this) {
+                    gameView.updateEngine {
+                        it.loadLevel(
+                            index = levelIdx + 1,
+                            resetScore = false,
+                            keepPower = true,
+                            existingStarMask = existingStarsForLevel(levelIdx + 1)
+                        )
+                    }
+                    scoreAtStageStart = activeEngine.score
+                    hideOverlayAndResume()
                 }
-                scoreAtStageStart = activeEngine.score
-                hideOverlayAndResume()
             }
         }
         addBrickModalBtn(card, "↺ REPLAY STAGE", BlockStyle.MARIO_BRICK_TEAL) {
@@ -364,7 +366,11 @@ class GameActivity : AppCompatActivity() {
             scoreAtStageStart = activeEngine.score
             hideOverlayAndResume()
         }
-        addBrickModalBtn(card, "⌂ MAIN MENU", BlockStyle.CASTLE_STONE) { finish() }
+        addBrickModalBtn(card, "⌂ MAIN MENU", BlockStyle.CASTLE_STONE) {
+            com.erraticgalaxy.supermikubros.ads.AdManager.maybeShowInterstitialAfterStageClear(this) {
+                finish()
+            }
+        }
 
         presentOverlay(card)
     }
@@ -372,6 +378,7 @@ class GameActivity : AppCompatActivity() {
     private fun showGameOverOverlay(finalScore: Int, isNewRecord: Boolean, earnedDp: Int) {
         isTerminalOverlay = true
         gameView.paused = true
+        com.erraticgalaxy.supermikubros.ads.AdManager.preloadRewarded(this)
 
         val card = buildModalCard("GAME OVER", Color.parseColor("#FF4D6D"))
 
@@ -413,6 +420,27 @@ class GameActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, RetroUi.dp(context, 12f))
             }
         )
+
+        addBrickModalBtn(card, "🎬 WATCH AD — REVIVE (+${com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES} ♥)", BlockStyle.PIPE_EMERALD) {
+            com.erraticgalaxy.supermikubros.ads.AdManager.showRewarded(
+                activity = this,
+                onRewardEarned = {
+                    gameView.updateEngine {
+                        it.lives = com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES
+                        it.loadLevel(
+                            index = it.levelIndex,
+                            resetScore = false,
+                            keepPower = false,
+                            existingStarMask = existingStarsForLevel(it.levelIndex)
+                        )
+                    }
+                    scoreAtStageStart = activeEngine.score
+                    persistCurrentSave(levelCleared = false)
+                    Toast.makeText(this, "Revived with +${com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES} lives!", Toast.LENGTH_SHORT).show()
+                    hideOverlayAndResume()
+                }
+            )
+        }
 
         addBrickModalBtn(card, "↺ TRY AGAIN", BlockStyle.QUESTION_GOLD) {
             gameView.updateEngine {

@@ -23,6 +23,7 @@ class MikuApplication : Application() {
         super.onCreate()
         installCrashHandler()
         com.erraticgalaxy.supermikubros.data.ShopManager(this).applyToRuntime()
+        com.erraticgalaxy.supermikubros.ads.AdManager.initialize(this)
         installAudioLifecycleGuards()
     }
 

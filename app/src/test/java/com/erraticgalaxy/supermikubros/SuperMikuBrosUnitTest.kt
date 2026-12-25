@@ -101,6 +101,19 @@ class SuperMikuBrosUnitTest {
     }
 
     @Test
+    fun divaStudioProAndAdManagerConfigAreValid() {
+        assertEquals(6, com.erraticgalaxy.supermikubros.ui.ColoringPage.entries.size)
+        assertEquals(8, com.erraticgalaxy.supermikubros.ui.StudioTool.entries.size)
+        assertEquals(6, com.erraticgalaxy.supermikubros.ui.StudioStamp.entries.size)
+        assertEquals(4, com.erraticgalaxy.supermikubros.ui.StudioPaper.entries.size)
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP >= 100)
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES >= 1)
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_EVERY_N_CLEARS >= 2)
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REWARDED_AD_UNIT_ID.startsWith("ca-app-pub-"))
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_AD_UNIT_ID.startsWith("ca-app-pub-"))
+    }
+
+    @Test
     fun divaShopCatalogMusicOverridesAndPointFormulasWork() {
         val items = com.erraticgalaxy.supermikubros.data.ShopItem.entries
         assertEquals("Shop item IDs must be unique", items.size, items.map { it.id }.toSet().size)

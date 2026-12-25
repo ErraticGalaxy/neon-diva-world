@@ -91,6 +91,7 @@ class GameSurfaceView @JvmOverloads constructor(
 
     init {
         holder.addCallback(this)
+        keepScreenOn = true
         isFocusable = true
         isFocusableInTouchMode = true
         val pixelFont = com.erraticgalaxy.supermikubros.ui.RetroUi.fontUiBold(context)

@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -115,6 +116,7 @@ object RetroUi {
     fun applyImmersiveFullscreen(activity: Activity) {
         try {
             val window = activity.window ?: return
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
             window.decorView.post {
                 try {

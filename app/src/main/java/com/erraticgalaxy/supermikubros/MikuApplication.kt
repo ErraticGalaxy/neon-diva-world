@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.os.PowerManager
+import android.view.WindowManager
 import com.erraticgalaxy.supermikubros.audio.ChiptuneEngine
 import com.erraticgalaxy.supermikubros.ui.CrashActivity
 import java.io.PrintWriter
@@ -27,7 +28,11 @@ class MikuApplication : Application() {
     private fun installAudioLifecycleGuards() {
         // 1. Track foreground/background activity transitions across ALL screens
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity !is CrashActivity) {
+                    activity.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
 
             override fun onActivityStarted(activity: Activity) {
                 if (activity is CrashActivity) return
@@ -37,6 +42,7 @@ class MikuApplication : Application() {
 
             override fun onActivityResumed(activity: Activity) {
                 if (activity is CrashActivity) return
+                activity.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 syncAudioForegroundState()
             }
 

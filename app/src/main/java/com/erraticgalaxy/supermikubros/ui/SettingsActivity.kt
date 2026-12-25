@@ -238,6 +238,52 @@ class SettingsActivity : AppCompatActivity() {
         )
         rightCol.addView(updateCard)
 
+        // --- AdMob Live Status & 1-Tap Test Ad Controls ---
+        val adsCard = sectionCard("🎬 GOOGLE ADMOB TEST ADS", RetroUi.MIKU_CYAN)
+        val adsStatusText = RetroUi.retroBody(
+            this,
+            com.erraticgalaxy.supermikubros.ads.AdManager.statusSummary(),
+            10f,
+            RetroUi.TEXT_WHITE
+        ).apply {
+            setPadding(0, 0, 0, RetroUi.dp(context, 8f))
+        }
+        adsCard.addView(adsStatusText)
+
+        val adsBtnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        adsBtnRow.addView(
+            RetroUi.retroButton(this, "▶ TEST REWARDED", RetroUi.GOLD, Color.parseColor("#47350B"), 10f) {
+                com.erraticgalaxy.supermikubros.ads.AdManager.showRewarded(
+                    activity = this,
+                    onRewardEarned = {
+                        com.erraticgalaxy.supermikubros.data.ShopManager(this).addPoints(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP)
+                        Toast.makeText(this, "Test Rewarded Ad succeeded! +${com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP} DP", Toast.LENGTH_SHORT).show()
+                        adsStatusText.text = com.erraticgalaxy.supermikubros.ads.AdManager.statusSummary()
+                    }
+                )
+                mainHandler.postDelayed({ adsStatusText.text = com.erraticgalaxy.supermikubros.ads.AdManager.statusSummary() }, 1500L)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = RetroUi.dp(context, 6f)
+                }
+            }
+        )
+        adsBtnRow.addView(
+            RetroUi.retroButton(this, "▶ TEST INTERSTITIAL", RetroUi.MIKU_PINK, Color.parseColor("#541634"), 10f) {
+                com.erraticgalaxy.supermikubros.ads.AdManager.showInterstitialNow(this) {
+                    adsStatusText.text = com.erraticgalaxy.supermikubros.ads.AdManager.statusSummary()
+                }
+                mainHandler.postDelayed({ adsStatusText.text = com.erraticgalaxy.supermikubros.ads.AdManager.statusSummary() }, 1500L)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        adsCard.addView(adsBtnRow)
+        rightCol.addView(adsCard)
+
         columns.addView(leftCol)
         columns.addView(rightCol)
         scroll.addView(columns)

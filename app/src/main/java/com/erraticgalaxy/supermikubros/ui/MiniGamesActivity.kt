@@ -114,6 +114,7 @@ class MiniGamesActivity : AppCompatActivity() {
     private lateinit var settings: SettingsManager
     private lateinit var rootLayout: LinearLayout
     private lateinit var gridContainer: LinearLayout
+    private var bannerAdView: com.google.android.gms.ads.AdView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,6 +161,20 @@ class MiniGamesActivity : AppCompatActivity() {
         scroll.addView(gridContainer)
         root.addView(scroll)
 
+        com.erraticgalaxy.supermikubros.ads.AdManager.createBannerAdView(this)?.let { adView ->
+            bannerAdView = adView
+            val bannerWrap = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = RetroUi.dp(context, 4f)
+                }
+            }
+            bannerWrap.addView(adView)
+            root.addView(bannerWrap)
+        }
+
         setContentView(root)
         RetroUi.applyImmersiveFullscreen(this)
         renderCards()
@@ -169,8 +184,20 @@ class MiniGamesActivity : AppCompatActivity() {
         super.onResume()
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
+        try { bannerAdView?.resume() } catch (_: Throwable) {}
         rootLayout.background = RetroUi.screenGradientBg()
         renderCards()
+    }
+
+    override fun onPause() {
+        try { bannerAdView?.pause() } catch (_: Throwable) {}
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        try { bannerAdView?.destroy() } catch (_: Throwable) {}
+        bannerAdView = null
+        super.onDestroy()
     }
 
     private fun renderCards() {

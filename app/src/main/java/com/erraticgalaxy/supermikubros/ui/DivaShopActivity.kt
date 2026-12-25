@@ -47,6 +47,7 @@ class DivaShopActivity : AppCompatActivity() {
     private var activeCategory: ShopCategory = ShopCategory.SONGS
     private var previewItem: ShopItem? = null
     private var previewingTrack: MusicTrack? = null
+    private var bannerAdView: com.google.android.gms.ads.AdView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -170,6 +171,20 @@ class DivaShopActivity : AppCompatActivity() {
 
         rootLayout.addView(bodyRow)
 
+        com.erraticgalaxy.supermikubros.ads.AdManager.createBannerAdView(this)?.let { adView ->
+            bannerAdView = adView
+            val bannerWrap = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = RetroUi.dp(context, 4f)
+                }
+            }
+            bannerWrap.addView(adView)
+            rootLayout.addView(bannerWrap)
+        }
+
         setContentView(rootLayout)
         RetroUi.applyImmersiveFullscreen(this)
     }
@@ -179,6 +194,7 @@ class DivaShopActivity : AppCompatActivity() {
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
         com.erraticgalaxy.supermikubros.ads.AdManager.preloadRewarded(this)
+        try { bannerAdView?.resume() } catch (_: Throwable) {}
         ChiptuneEngine.setPaused(false)
         previewStage.setRunning(true)
         renderAll(rebuildTabs = true)
@@ -186,11 +202,18 @@ class DivaShopActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        try { bannerAdView?.pause() } catch (_: Throwable) {}
         previewStage.setRunning(false)
         if (previewingTrack != null) {
             previewingTrack = null
             ChiptuneEngine.playMusic(MusicTrack.TITLE)
         }
+    }
+
+    override fun onDestroy() {
+        try { bannerAdView?.destroy() } catch (_: Throwable) {}
+        bannerAdView = null
+        super.onDestroy()
     }
 
     private fun renderAll(rebuildTabs: Boolean = false) {

@@ -109,6 +109,7 @@ class SuperMikuBrosUnitTest {
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP >= 100)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES >= 1)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_EVERY_N_CLEARS >= 2)
+        assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.BANNER_AD_UNIT_ID.startsWith("ca-app-pub-"))
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REWARDED_AD_UNIT_ID.startsWith("ca-app-pub-"))
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_AD_UNIT_ID.startsWith("ca-app-pub-"))
     }

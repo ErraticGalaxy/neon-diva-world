@@ -56,6 +56,7 @@ class MainMenuActivity : AppCompatActivity() {
     private lateinit var divaPointsBadge: TextView
     private lateinit var worldsClearedBadge: TextView
     private lateinit var updateBannerBtn: Button
+    private var bannerAdView: com.google.android.gms.ads.AdView? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -341,6 +342,20 @@ class MainMenuActivity : AppCompatActivity() {
         }
         menuCol.addView(footer)
 
+        com.erraticgalaxy.supermikubros.ads.AdManager.createBannerAdView(this)?.let { adView ->
+            bannerAdView = adView
+            val bannerWrap = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = RetroUi.dp(context, 4f)
+                }
+            }
+            bannerWrap.addView(adView)
+            menuCol.addView(bannerWrap)
+        }
+
         bodyRow.addView(menuCol)
         mainCol.addView(bodyRow)
 
@@ -356,6 +371,9 @@ class MainMenuActivity : AppCompatActivity() {
         super.onResume()
         RetroUi.applyImmersiveFullscreen(this)
         RetroUi.syncAudioSettings(this)
+        com.erraticgalaxy.supermikubros.ads.AdManager.preloadRewarded(this)
+        com.erraticgalaxy.supermikubros.ads.AdManager.preloadInterstitial(this)
+        try { bannerAdView?.resume() } catch (_: Throwable) {}
         ChiptuneEngine.setPaused(false)
         ChiptuneEngine.playMusic(MusicTrack.TITLE)
 
@@ -403,10 +421,17 @@ class MainMenuActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        try { bannerAdView?.pause() } catch (_: Throwable) {}
         bgGameView.paused = true
         logoBanner.active = false
         heroStageView.active = false
         ChiptuneEngine.setPaused(true)
+    }
+
+    override fun onDestroy() {
+        try { bannerAdView?.destroy() } catch (_: Throwable) {}
+        bannerAdView = null
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

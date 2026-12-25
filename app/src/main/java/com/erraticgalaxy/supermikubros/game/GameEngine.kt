@@ -119,7 +119,8 @@ data class Particle(
     var size: Float,
     var life: Float,
     var maxLife: Float,
-    val gravity: Float = 18f
+    val gravity: Float = 18f,
+    val glyph: String? = null
 )
 
 data class FloatingText(
@@ -443,6 +444,7 @@ class GameEngine(
                 spawnSparkle(player.x + player.width * 0.5f, player.y + player.height * 0.5f, randomRainbowColor())
             }
         }
+        updateCosmeticTrail(dt)
 
         // --- Horizontal Movement (Mario-style acceleration + sprint + speed pad + skid) ---
         val moveAxis = when {
@@ -1663,6 +1665,46 @@ class GameEngine(
                 maxLife = 0.65f,
                 gravity = 26f
             )
+        }
+    }
+
+    private var trailSpawnTimer = 0f
+    private var trailRainbowStep = 0
+
+    private fun updateCosmeticTrail(dt: Float) {
+        val trailId = com.erraticgalaxy.supermikubros.graphics.PixelArtSprites.activeCosmetics.trailId ?: return
+        if (abs(player.vx) < 0.7f && player.onGround) return
+        trailSpawnTimer -= dt
+        if (trailSpawnTimer > 0f) return
+        trailSpawnTimer = if (trailId == "trail_rainbow") 0.045f else 0.085f
+
+        val px = player.x + (if (player.facingRight) 0.1f else player.width - 0.1f)
+        val py = player.y + player.height * (0.35f + Math.random().toFloat() * 0.45f)
+        val driftX = -player.vx * 0.14f + (Math.random().toFloat() - 0.5f) * 0.8f
+
+        when (trailId) {
+            "trail_notes" -> {
+                val col = if (trailRainbowStep++ % 2 == 0) 0xFF39C5BB.toInt() else 0xFFFF4D8D.toInt()
+                val glyph = if (trailRainbowStep % 3 == 0) "♫" else "♪"
+                particles += Particle(px, py, driftX, -1.6f, col, 0.24f, 0.65f, 0.65f, gravity = -1.2f, glyph = glyph)
+            }
+            "trail_sakura" -> {
+                val col = if (trailRainbowStep++ % 2 == 0) 0xFFF9A8D4.toInt() else 0xFFFBCFE8.toInt()
+                particles += Particle(px, py, driftX - 0.5f, -0.6f, col, 0.20f, 0.80f, 0.80f, gravity = 2.4f)
+            }
+            "trail_stardust" -> {
+                val col = if (trailRainbowStep++ % 2 == 0) 0xFFFFD54F.toInt() else 0xFFFFFBEB.toInt()
+                val glyph = if (trailRainbowStep % 2 == 0) "★" else "✦"
+                particles += Particle(px, py, driftX, -1.0f, col, 0.22f, 0.55f, 0.55f, gravity = 1.5f, glyph = glyph)
+            }
+            "trail_rainbow" -> {
+                val palette = intArrayOf(
+                    0xFFFF4D6D.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFD54F.toInt(),
+                    0xFF39C5BB.toInt(), 0xFF38BDF8.toInt(), 0xFFA78BFA.toInt()
+                )
+                val col = palette[trailRainbowStep++ % palette.size]
+                particles += Particle(px, py, driftX, (Math.random().toFloat() - 0.5f) * 0.9f, col, 0.26f, 0.42f, 0.42f, gravity = 0f)
+            }
         }
     }
 

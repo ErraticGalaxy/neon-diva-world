@@ -39,6 +39,7 @@ import kotlin.random.Random
 class MiniGamePlayActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
+    private lateinit var shop: com.erraticgalaxy.supermikubros.data.ShopManager
     private lateinit var gameKind: MiniGameKind
     private lateinit var canvasView: MiniGameCanvasView
     private lateinit var overlayContainer: FrameLayout
@@ -46,6 +47,7 @@ class MiniGamePlayActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
+        shop = com.erraticgalaxy.supermikubros.data.ShopManager(this)
         RetroUi.syncAudioSettings(this)
         gameKind = MiniGameKind.fromId(intent.getStringExtra(EXTRA_GAME_ID))
 
@@ -61,7 +63,9 @@ class MiniGamePlayActivity : AppCompatActivity() {
             onFinished = { finalScore ->
                 val isRecord = settings.recordMiniGameScore(gameKind.id, finalScore)
                 val best = settings.getMiniGameBest(gameKind.id)
-                showResultModal(finalScore, best, isRecord)
+                val earnedDp = com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(finalScore)
+                shop.addPoints(earnedDp)
+                showResultModal(finalScore, best, isRecord, earnedDp)
             }
         )
         root.addView(
@@ -103,7 +107,7 @@ class MiniGamePlayActivity : AppCompatActivity() {
         canvasView.running = false
     }
 
-    private fun showResultModal(finalScore: Int, bestScore: Int, isNewRecord: Boolean) {
+    private fun showResultModal(finalScore: Int, bestScore: Int, isNewRecord: Boolean, earnedDp: Int) {
         overlayContainer.removeAllViews()
         val accent = Color.parseColor(gameKind.accentHex)
         val card = LinearLayout(this).apply {
@@ -123,6 +127,11 @@ class MiniGamePlayActivity : AppCompatActivity() {
                     }
                 })
             }
+            addView(RetroUi.pillBadge(context, "+$earnedDp 💎 DP  (WALLET: ${shop.balance} DP)", RetroUi.MIKU_PINK, 9.5f).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = RetroUi.dp(context, 6f)
+                }
+            })
             addView(RetroUi.retroTitle(context, "$finalScore ${gameKind.unitSuffix}", 24f, RetroUi.TEXT_WHITE).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, RetroUi.dp(context, 8f), 0, RetroUi.dp(context, 2f))

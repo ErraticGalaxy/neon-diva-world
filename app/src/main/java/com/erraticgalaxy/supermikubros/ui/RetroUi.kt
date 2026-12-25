@@ -144,21 +144,28 @@ object RetroUi {
         }
     }
 
+    @Volatile
+    var theme: UiTheme = UiTheme.CLASSIC
+
     fun syncAudioSettings(context: Context) {
         val s = SettingsManager(context)
         ChiptuneEngine.musicVolume = s.musicVolume
         ChiptuneEngine.sfxVolume = s.sfxVolume
         ChiptuneEngine.muted = s.muted
+        com.erraticgalaxy.supermikubros.data.ShopManager(context).applyToRuntime()
     }
 
     fun screenGradientBg(): GradientDrawable {
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                Color.parseColor("#0B0F26"),
-                Color.parseColor("#18214F"),
-                Color.parseColor("#2A1245")
-            )
+            theme.gradientColors
+        )
+    }
+
+    fun menuScrimBg(): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            theme.scrimColors
         )
     }
 
@@ -169,10 +176,15 @@ object RetroUi {
         radiusDp: Float = 12f,
         strokeDp: Float = 2f
     ): Drawable {
+        val effectiveFill = if (fillColor == PANEL_BG || fillColor == Color.parseColor("#E8131B3A") || fillColor == Color.parseColor("#E8141C3A")) {
+            theme.panelFill
+        } else {
+            fillColor
+        }
         return BoltedPlaqueDrawable(
             accentColor = strokeColor,
-            fillTop = lighten(fillColor, 0.08f),
-            fillBottom = darken(fillColor, 0.80f),
+            fillTop = lighten(effectiveFill, 0.08f),
+            fillBottom = darken(effectiveFill, 0.80f),
             density = context.resources.displayMetrics.density
         )
     }

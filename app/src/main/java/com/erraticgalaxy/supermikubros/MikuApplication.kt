@@ -22,6 +22,7 @@ class MikuApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
+        com.erraticgalaxy.supermikubros.data.ShopManager(this).applyToRuntime()
         installAudioLifecycleGuards()
     }
 

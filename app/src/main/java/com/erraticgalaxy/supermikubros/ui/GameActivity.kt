@@ -40,17 +40,20 @@ class GameActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
     private lateinit var saveManager: SaveSlotManager
+    private lateinit var shop: com.erraticgalaxy.supermikubros.data.ShopManager
     private lateinit var gameView: GameSurfaceView
     private lateinit var activeEngine: GameEngine
     private lateinit var overlayContainer: FrameLayout
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isTerminalOverlay = false
     private var activeSaveSlotId: Int = -1
+    private var scoreAtStageStart: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
         saveManager = SaveSlotManager(this)
+        shop = com.erraticgalaxy.supermikubros.data.ShopManager(this)
         RetroUi.syncAudioSettings(this)
 
         val requestedSlot = intent.getIntExtra(EXTRA_SAVE_SLOT_ID, -1)
@@ -104,6 +107,7 @@ class GameActivity : AppCompatActivity() {
             activeEngine.player.power = loadedSlot.powerState
             activeEngine.player.height = if (loadedSlot.powerState == PowerState.SMALL) 0.94f else 1.38f
         }
+        scoreAtStageStart = activeEngine.score
 
         activeEngine.onStarCoinCollected = { levelIdx, mask ->
             mainHandler.post {
@@ -129,7 +133,11 @@ class GameActivity : AppCompatActivity() {
                     settings.recordLevelScore(levelIdx, finalScore)
                     settings.recordStarCoinsMask(levelIdx, activeEngine.collectedStarCoinsMask)
                     persistCurrentSave(levelCleared = true)
-                    showStageClearOverlay(levelIdx, finalScore, hasNext)
+                    val stageScore = (finalScore - scoreAtStageStart).coerceAtLeast(0)
+                    val starCount = Integer.bitCount(activeEngine.collectedStarCoinsMask and 0b111)
+                    val earnedDp = com.erraticgalaxy.supermikubros.data.DivaPoints.forStageClear(stageScore, starCount)
+                    shop.addPoints(earnedDp)
+                    showStageClearOverlay(levelIdx, finalScore, hasNext, earnedDp)
                 }
             }
         }
@@ -139,7 +147,10 @@ class GameActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     val isNewRecord = finalScore > settings.highScore && finalScore > 0
                     settings.highScore = finalScore
-                    showGameOverOverlay(finalScore, isNewRecord)
+                    val stageScore = (finalScore - scoreAtStageStart).coerceAtLeast(0)
+                    val earnedDp = com.erraticgalaxy.supermikubros.data.DivaPoints.forGameOver(stageScore)
+                    shop.addPoints(earnedDp)
+                    showGameOverOverlay(finalScore, isNewRecord, earnedDp)
                 }
             }
         }
@@ -262,6 +273,7 @@ class GameActivity : AppCompatActivity() {
                 keepPower = false,
                 existingStarMask = existingStarsForLevel(activeEngine.levelIndex)
             )
+            scoreAtStageStart = activeEngine.score
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "⚙ SETTINGS", BlockStyle.CASTLE_STONE) {
@@ -280,7 +292,7 @@ class GameActivity : AppCompatActivity() {
         presentOverlay(card)
     }
 
-    private fun showStageClearOverlay(levelIdx: Int, finalScore: Int, hasNext: Boolean) {
+    private fun showStageClearOverlay(levelIdx: Int, finalScore: Int, hasNext: Boolean, earnedDp: Int) {
         isTerminalOverlay = true
         gameView.paused = true
 
@@ -297,6 +309,14 @@ class GameActivity : AppCompatActivity() {
                 bottomMargin = RetroUi.dp(context, 6f)
             }
         })
+
+        card.addView(
+            RetroUi.pillBadge(this, "+$earnedDp 💎 DP  •  WALLET: ${shop.balance} DP", RetroUi.MIKU_PINK, 9.5f).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = RetroUi.dp(context, 6f)
+                }
+            }
+        )
 
         val starCount = Integer.bitCount(activeEngine.collectedStarCoinsMask and 0b111)
         val saveHint = if (activeSaveSlotId in 1..SaveSlotManager.SLOT_COUNT) "\n💾 Auto-saved to Slot $activeSaveSlotId" else ""
@@ -321,6 +341,7 @@ class GameActivity : AppCompatActivity() {
                     keepPower = true,
                     existingStarMask = existingStarsForLevel(levelIdx + 1)
                 )
+                scoreAtStageStart = activeEngine.score
                 hideOverlayAndResume()
             }
         }
@@ -331,6 +352,7 @@ class GameActivity : AppCompatActivity() {
                 keepPower = false,
                 existingStarMask = existingStarsForLevel(levelIdx)
             )
+            scoreAtStageStart = activeEngine.score
             hideOverlayAndResume()
         }
         addBrickModalBtn(card, "⌂ MAIN MENU", BlockStyle.CASTLE_STONE) { finish() }
@@ -338,7 +360,7 @@ class GameActivity : AppCompatActivity() {
         presentOverlay(card)
     }
 
-    private fun showGameOverOverlay(finalScore: Int, isNewRecord: Boolean) {
+    private fun showGameOverOverlay(finalScore: Int, isNewRecord: Boolean, earnedDp: Int) {
         isTerminalOverlay = true
         gameView.paused = true
 
@@ -364,6 +386,14 @@ class GameActivity : AppCompatActivity() {
         }
 
         card.addView(
+            RetroUi.pillBadge(this, "+$earnedDp 💎 DP  •  WALLET: ${shop.balance} DP", RetroUi.MIKU_PINK, 9.5f).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = RetroUi.dp(context, 6f)
+                }
+            }
+        )
+
+        card.addView(
             RetroUi.retroBody(
                 this,
                 "OUT OF LIVES IN WORLD ${activeEngine.level.worldCode}\nSCORE: ${String.format("%06d", finalScore)}   •   BEST: ${String.format("%06d", settings.highScore)}",
@@ -383,6 +413,7 @@ class GameActivity : AppCompatActivity() {
                 keepPower = false,
                 existingStarMask = existingStarsForLevel(activeEngine.levelIndex)
             )
+            scoreAtStageStart = activeEngine.score
             persistCurrentSave(levelCleared = false)
             hideOverlayAndResume()
         }

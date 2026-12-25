@@ -20,7 +20,11 @@ enum class MusicTrack {
     CASTLE,         // World 1-4: Dark Diva Symphonic Synth-Rock Boss Theme
     STAR_POWER,     // Hyper-BPM Miku Encore Fever Rush!
     VICTORY,        // Idol Concert Stage Clear Fanfare
-    GAME_OVER       // Retro Synth Power-Down Jingle
+    GAME_OVER,      // Retro Synth Power-Down Jingle
+    // Purchasable Diva Shop Tracks
+    POP_PARTY,        // Miku Pop Party: upbeat chiptune electropop anthem
+    TWIN_DRILL_TURBO, // Twin-Drill Turbo: fast crunchy D-minor synth-rock
+    SAKURA_MOONLIGHT  // Sakura Moonlight: dreamy sparkling night-time idol ballad
 }
 
 enum class SfxType {
@@ -45,7 +49,8 @@ enum class SfxType {
     PIPE_WARP,
     SPEED_BOOST,
     CANNON_FIRE,
-    BEAT_TICK
+    BEAT_TICK,
+    SHOP_BUY
 }
 
 /**
@@ -75,6 +80,8 @@ object ChiptuneEngine {
     @Volatile var musicVolume: Float = 0.75f
     @Volatile var sfxVolume: Float = 0.85f
     @Volatile var muted: Boolean = false
+    @Volatile var menuMusicOverride: MusicTrack? = null
+    @Volatile var stageMusicOverride: MusicTrack? = null
 
     private var audioThread: Thread? = null
 
@@ -324,8 +331,107 @@ object ChiptuneEngine {
             arp  = intArrayOf(64, 62, 60, 0, 59, 57, 55, 0, 53, 52, 50, 48, 48, 0, 0, 0),
             bass = intArrayOf(48, 0, 43, 0, 45, 0, 40, 0, 41, 0, 43, 36, 36, 0, 0, 0),
             drums = intArrayOf(1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 1, 0, 0, 0, 0)
+        ),
+
+        // SHOP TRACK 1: Miku Pop Party (Upbeat 136 BPM F-major chiptune electropop anthem)
+        MusicTrack.POP_PARTY to SongPattern(
+            stepDurationSec = 0.110f,
+            loop = true,
+            lead = intArrayOf(
+                77, 81, 84, 0, 81, 84, 81, 77, 79, 81, 79, 76, 72, 0, 76, 79,
+                81, 81, 84, 81, 77, 0, 74, 77, 82, 81, 77, 74, 77, 0, 0, 0,
+                84, 0, 84, 81, 84, 86, 84, 81, 79, 0, 79, 76, 79, 81, 79, 76,
+                77, 79, 81, 84, 86, 84, 81, 79, 82, 81, 79, 77, 77, 0, 84, 0
+            ),
+            arp = intArrayOf(
+                65, 69, 72, 77, 65, 69, 72, 77, 60, 64, 67, 72, 60, 64, 67, 72,
+                62, 65, 69, 74, 62, 65, 69, 74, 58, 62, 65, 70, 58, 62, 65, 70,
+                65, 69, 72, 77, 65, 69, 72, 77, 60, 64, 67, 72, 60, 64, 67, 72,
+                62, 65, 69, 74, 58, 62, 65, 70, 60, 64, 67, 72, 65, 69, 72, 77
+            ),
+            bass = intArrayOf(
+                41, 53, 41, 53, 41, 53, 41, 53, 48, 60, 48, 60, 48, 60, 48, 55,
+                50, 62, 50, 62, 50, 62, 50, 57, 46, 58, 46, 58, 46, 58, 48, 55,
+                41, 53, 41, 53, 41, 53, 45, 53, 48, 60, 48, 60, 48, 60, 43, 55,
+                50, 62, 50, 62, 46, 58, 46, 58, 48, 60, 48, 55, 41, 53, 41, 0
+            ),
+            drums = intArrayOf(
+                4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 4, 1, 2, 3,
+                4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 1, 2, 2, 3,
+                4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 4, 1, 2, 3,
+                4, 3, 2, 3, 4, 3, 2, 3, 1, 2, 1, 2, 4, 3, 2, 0
+            )
+        ),
+
+        // SHOP TRACK 2: Twin-Drill Turbo (Fast crunchy D-minor synth-rock shred)
+        MusicTrack.TWIN_DRILL_TURBO to SongPattern(
+            stepDurationSec = 0.096f,
+            loop = true,
+            lead = intArrayOf(
+                74, 74, 77, 74, 81, 0, 79, 77, 76, 77, 79, 81, 82, 0, 81, 0,
+                86, 86, 84, 81, 82, 0, 81, 79, 77, 76, 74, 73, 74, 0, 0, 0,
+                81, 82, 84, 86, 88, 86, 84, 81, 82, 81, 79, 77, 79, 81, 82, 0,
+                84, 82, 81, 79, 77, 76, 77, 79, 81, 0, 73, 0, 74, 0, 86, 0
+            ),
+            arp = intArrayOf(
+                62, 65, 69, 74, 62, 65, 69, 74, 58, 62, 65, 70, 60, 64, 67, 72,
+                62, 65, 69, 74, 58, 62, 65, 70, 57, 61, 64, 69, 57, 61, 64, 69,
+                62, 65, 69, 74, 60, 64, 67, 72, 58, 62, 65, 70, 55, 58, 62, 67,
+                58, 62, 65, 70, 57, 61, 64, 69, 62, 65, 69, 74, 62, 69, 74, 0
+            ),
+            bass = intArrayOf(
+                38, 38, 50, 38, 38, 38, 50, 38, 34, 34, 46, 34, 36, 36, 48, 36,
+                38, 38, 50, 38, 34, 34, 46, 34, 33, 33, 45, 33, 33, 45, 37, 45,
+                38, 38, 50, 38, 36, 36, 48, 36, 34, 34, 46, 34, 31, 31, 43, 31,
+                34, 34, 46, 34, 33, 33, 45, 33, 38, 38, 45, 38, 38, 0, 50, 0
+            ),
+            drums = intArrayOf(
+                4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 1, 2, 2, 3,
+                4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 2, 1, 2, 1, 2,
+                4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3,
+                4, 1, 2, 3, 1, 2, 2, 2, 4, 1, 2, 1, 4, 2, 4, 0
+            )
+        ),
+
+        // SHOP TRACK 3: Sakura Moonlight (Dreamy sparkling night-time idol ballad)
+        MusicTrack.SAKURA_MOONLIGHT to SongPattern(
+            stepDurationSec = 0.132f,
+            loop = true,
+            lead = intArrayOf(
+                76, 0, 79, 84, 83, 0, 79, 76, 81, 0, 79, 76, 74, 0, 0, 0,
+                77, 0, 79, 81, 79, 0, 76, 72, 74, 76, 79, 76, 74, 0, 0, 0,
+                84, 0, 83, 81, 79, 0, 81, 84, 88, 0, 86, 84, 83, 0, 79, 0,
+                81, 83, 84, 81, 79, 0, 76, 74, 72, 0, 76, 79, 84, 0, 0, 0
+            ),
+            arp = intArrayOf(
+                60, 64, 67, 72, 67, 72, 76, 72, 57, 60, 64, 69, 64, 69, 72, 69,
+                53, 57, 60, 65, 60, 65, 69, 65, 55, 59, 62, 67, 62, 67, 71, 67,
+                60, 64, 67, 72, 55, 59, 62, 67, 57, 60, 64, 69, 52, 55, 59, 64,
+                53, 57, 60, 65, 55, 59, 62, 67, 60, 64, 67, 72, 64, 67, 72, 0
+            ),
+            bass = intArrayOf(
+                48, 0, 55, 0, 48, 0, 55, 0, 45, 0, 52, 0, 45, 0, 52, 0,
+                41, 0, 48, 0, 41, 0, 48, 0, 43, 0, 50, 0, 43, 0, 50, 0,
+                48, 0, 55, 0, 43, 0, 50, 0, 45, 0, 52, 0, 40, 0, 47, 0,
+                41, 0, 48, 0, 43, 0, 50, 0, 48, 0, 55, 0, 48, 0, 0, 0
+            ),
+            drums = intArrayOf(
+                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 3,
+                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 3, 2, 0,
+                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 0,
+                1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 1, 0, 0, 0
+            )
         )
     )
+
+    fun hasSongPattern(track: MusicTrack): Boolean = songs.containsKey(track)
+
+    fun resolveTrack(requested: MusicTrack): MusicTrack = when (requested) {
+        MusicTrack.TITLE -> menuMusicOverride ?: MusicTrack.TITLE
+        MusicTrack.OVERWORLD, MusicTrack.UNDERGROUND, MusicTrack.SKY_SYNTH, MusicTrack.CASTLE ->
+            stageMusicOverride ?: requested
+        else -> requested
+    }
 
     @Synchronized
     fun start() {
@@ -374,8 +480,9 @@ object ChiptuneEngine {
 
     fun playMusic(track: MusicTrack, forceRestart: Boolean = false) {
         if (!running) start()
-        if (currentTrack != track || forceRestart) {
-            currentTrack = track
+        val effective = resolveTrack(track)
+        if (currentTrack != effective || forceRestart) {
+            currentTrack = effective
             trackRestartRequested = true
         }
     }
@@ -406,6 +513,7 @@ object ChiptuneEngine {
             SfxType.SPEED_BOOST -> 0.22f
             SfxType.CANNON_FIRE -> 0.19f
             SfxType.BEAT_TICK -> 0.05f
+            SfxType.SHOP_BUY -> 0.36f
         }
         sfxQueue.offer(ActiveSfx(type, 0f, dur))
     }
@@ -639,6 +747,10 @@ object ChiptuneEngine {
             SfxType.SPEED_BOOST -> square((420.0 + p * 1100.0) * t) * (1.0 - p * 0.45) * 0.68
             SfxType.CANNON_FIRE -> ((Random.nextDouble() * 2.0 - 1.0) * 0.65 + square((135.0 - p * 95.0) * t) * 0.55) * env * 0.88
             SfxType.BEAT_TICK -> square(1480.0 * t) * env * 0.38
+            SfxType.SHOP_BUY -> {
+                val notes = doubleArrayOf(880.0, 1108.73, 1318.5, 1760.0)
+                square(notes[(p * notes.size).toInt().coerceAtMost(notes.lastIndex)] * t) * (1.0 - p * 0.3) * 0.72
+            }
         }
     }
 

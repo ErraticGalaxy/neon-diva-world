@@ -668,10 +668,20 @@ class GameSurfaceView @JvmOverloads constructor(
         for (pt in engine.particles) {
             val px = pt.x * tilePx - camPx
             val py = pt.y * tilePx
-            val sz = pt.size * tilePx
-            shapePaint.color = pt.color
-            shapePaint.alpha = ((pt.life / pt.maxLife) * 255).toInt().coerceIn(0, 255)
-            canvas.drawRect(px - sz * 0.5f, py - sz * 0.5f, px + sz * 0.5f, py + sz * 0.5f, shapePaint)
+            val alpha = ((pt.life / pt.maxLife) * 255).toInt().coerceIn(0, 255)
+            val glyph = pt.glyph
+            if (glyph != null) {
+                hudPaint.textSize = (pt.size * tilePx * 2.2f).coerceAtLeast(tilePx * 0.42f)
+                hudPaint.color = pt.color
+                hudPaint.alpha = alpha
+                canvas.drawText(glyph, px, py, hudPaint)
+                hudPaint.alpha = 255
+            } else {
+                val sz = pt.size * tilePx
+                shapePaint.color = pt.color
+                shapePaint.alpha = alpha
+                canvas.drawRect(px - sz * 0.5f, py - sz * 0.5f, px + sz * 0.5f, py + sz * 0.5f, shapePaint)
+            }
         }
         shapePaint.alpha = 255
 

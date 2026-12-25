@@ -101,6 +101,48 @@ class SuperMikuBrosUnitTest {
     }
 
     @Test
+    fun divaShopCatalogMusicOverridesAndPointFormulasWork() {
+        val items = com.erraticgalaxy.supermikubros.data.ShopItem.entries
+        assertEquals("Shop item IDs must be unique", items.size, items.map { it.id }.toSet().size)
+        for (cat in com.erraticgalaxy.supermikubros.data.ShopCategory.entries) {
+            assertTrue("Category $cat must have items", com.erraticgalaxy.supermikubros.data.ShopItem.inCategory(cat).isNotEmpty())
+        }
+
+        // Every purchasable song must have a valid synthesized pattern in ChiptuneEngine
+        val songs = com.erraticgalaxy.supermikubros.data.ShopItem.inCategory(com.erraticgalaxy.supermikubros.data.ShopCategory.SONGS)
+        assertEquals(3, songs.size)
+        for (song in songs) {
+            assertNotNull(song.music)
+            assertTrue("Song ${song.id} must have a synth pattern", com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.hasSongPattern(song.music!!))
+        }
+
+        // Music override routing: overrides TITLE & stage tracks, leaves VICTORY/GAME_OVER/STAR_POWER/direct tracks intact
+        val prevMenu = com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.menuMusicOverride
+        val prevStage = com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.stageMusicOverride
+        try {
+            com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.menuMusicOverride = com.erraticgalaxy.supermikubros.audio.MusicTrack.POP_PARTY
+            com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.stageMusicOverride = com.erraticgalaxy.supermikubros.audio.MusicTrack.TWIN_DRILL_TURBO
+            assertEquals(com.erraticgalaxy.supermikubros.audio.MusicTrack.POP_PARTY, com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.resolveTrack(com.erraticgalaxy.supermikubros.audio.MusicTrack.TITLE))
+            assertEquals(com.erraticgalaxy.supermikubros.audio.MusicTrack.TWIN_DRILL_TURBO, com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.resolveTrack(com.erraticgalaxy.supermikubros.audio.MusicTrack.OVERWORLD))
+            assertEquals(com.erraticgalaxy.supermikubros.audio.MusicTrack.VICTORY, com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.resolveTrack(com.erraticgalaxy.supermikubros.audio.MusicTrack.VICTORY))
+            assertEquals(com.erraticgalaxy.supermikubros.audio.MusicTrack.SAKURA_MOONLIGHT, com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.resolveTrack(com.erraticgalaxy.supermikubros.audio.MusicTrack.SAKURA_MOONLIGHT))
+        } finally {
+            com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.menuMusicOverride = prevMenu
+            com.erraticgalaxy.supermikubros.audio.ChiptuneEngine.stageMusicOverride = prevStage
+        }
+
+        // Point reward math
+        assertEquals(50 + 200 + 120, com.erraticgalaxy.supermikubros.data.DivaPoints.forStageClear(8000, 3))
+        assertEquals(10 + 15, com.erraticgalaxy.supermikubros.data.DivaPoints.forGameOver(1500))
+        assertEquals(5, com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(0))
+        assertEquals(120, com.erraticgalaxy.supermikubros.data.DivaPoints.forMiniGame(12000))
+
+        // Every theme shop item maps to its distinct UiTheme
+        val themes = com.erraticgalaxy.supermikubros.data.ShopItem.inCategory(com.erraticgalaxy.supermikubros.data.ShopCategory.THEMES)
+        assertEquals(5, themes.map { com.erraticgalaxy.supermikubros.ui.UiTheme.fromShopItem(it) }.toSet().size)
+    }
+
+    @Test
     fun playerRunsJumpsAndTetoCanDoubleJump() {
         val engine = GameEngine(character = PlayableCharacter.TETO, enableAudio = false)
         // Settle on ground

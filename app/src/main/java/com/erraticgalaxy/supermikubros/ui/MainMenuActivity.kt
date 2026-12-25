@@ -44,12 +44,15 @@ import kotlin.math.sin
 class MainMenuActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
+    private lateinit var shop: com.erraticgalaxy.supermikubros.data.ShopManager
     private lateinit var bgGameView: GameSurfaceView
+    private lateinit var scrimView: View
     private lateinit var heroStageView: DivaStagePreviewView
     private lateinit var heroCard: LinearLayout
     private lateinit var heroNameText: TextView
     private lateinit var heroAbilityBadge: TextView
     private lateinit var highScoreBadge: TextView
+    private lateinit var divaPointsBadge: TextView
     private lateinit var worldsClearedBadge: TextView
     private lateinit var updateBannerBtn: Button
 
@@ -58,6 +61,7 @@ class MainMenuActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
+        shop = com.erraticgalaxy.supermikubros.data.ShopManager(this)
         RetroUi.syncAudioSettings(this)
 
         val root = FrameLayout(this).apply {
@@ -79,19 +83,12 @@ class MainMenuActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         )
 
-        // Rich twilight vignette scrim so the bolted title sign & brick buttons pop dramatically
-        val scrim = View(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#B8080B20"),
-                    Color.parseColor("#6E101638"),
-                    Color.parseColor("#D6080B1D")
-                )
-            )
+        // Rich themed twilight vignette scrim so the bolted title sign & brick buttons pop dramatically
+        scrimView = View(this).apply {
+            background = RetroUi.menuScrimBg()
         }
         root.addView(
-            scrim,
+            scrimView,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         )
 
@@ -132,13 +129,19 @@ class MainMenuActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        highScoreBadge = RetroUi.pillBadge(this, "★ 000000", RetroUi.GOLD, 9.5f).apply {
+        highScoreBadge = RetroUi.pillBadge(this, "★ 000000", RetroUi.GOLD, 9f).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = RetroUi.dp(context, 6f)
+                marginEnd = RetroUi.dp(context, 4f)
             }
         }
-        worldsClearedBadge = RetroUi.pillBadge(this, "🗺 0/4", RetroUi.MIKU_TEAL, 9.5f)
+        divaPointsBadge = RetroUi.pillBadge(this, "💎 0 DP", RetroUi.MIKU_PINK, 9f).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = RetroUi.dp(context, 4f)
+            }
+        }
+        worldsClearedBadge = RetroUi.pillBadge(this, "🗺 0/8", RetroUi.MIKU_TEAL, 9f)
         statStrip.addView(highScoreBadge)
+        statStrip.addView(divaPointsBadge)
         statStrip.addView(worldsClearedBadge)
         heroCard.addView(statStrip)
 
@@ -278,7 +281,7 @@ class MainMenuActivity : AppCompatActivity() {
         )
         menuCol.addView(pairRow)
 
-        // Third 2-up Arcade Row: Teal Brick (MINI-GAMES) + Castle Stone (SETTINGS)
+        // Third 3-up Utility Row: Arcade + Diva Shop + Settings
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -288,14 +291,28 @@ class MainMenuActivity : AppCompatActivity() {
         bottomRow.addView(
             RetroUi.brickButton(
                 this,
-                "🎮 MINI-GAMES",
+                "🎮 ARCADE",
                 BlockStyle.MARIO_BRICK_TEAL,
-                textSizeSp = 12f
+                textSizeSp = 11f
             ) {
                 startActivity(Intent(this, MiniGamesActivity::class.java))
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = RetroUi.dp(context, 8f)
+                    marginEnd = RetroUi.dp(context, 6f)
+                }
+            }
+        )
+        bottomRow.addView(
+            RetroUi.brickButton(
+                this,
+                "🛍 SHOP",
+                BlockStyle.QUESTION_GOLD,
+                textSizeSp = 11f
+            ) {
+                startActivity(Intent(this, DivaShopActivity::class.java))
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = RetroUi.dp(context, 6f)
                 }
             }
         )
@@ -304,7 +321,7 @@ class MainMenuActivity : AppCompatActivity() {
                 this,
                 "⚙ SETTINGS",
                 BlockStyle.CASTLE_STONE,
-                textSizeSp = 12f
+                textSizeSp = 11f
             ) {
                 startActivity(Intent(this, SettingsActivity::class.java))
             }.apply {
@@ -315,7 +332,7 @@ class MainMenuActivity : AppCompatActivity() {
 
         val footer = RetroUi.retroBody(
             this,
-            "v${BuildConfig.VERSION_NAME}  •  8 WORLDS • 3 SAVE SLOTS • 4 MINI-GAMES",
+            "v${BuildConfig.VERSION_NAME}  •  8 WORLDS • DIVA SHOP • 4 MINI-GAMES",
             9.5f,
             Color.parseColor("#CBD5E1")
         ).apply {
@@ -341,15 +358,18 @@ class MainMenuActivity : AppCompatActivity() {
         ChiptuneEngine.setPaused(false)
         ChiptuneEngine.playMusic(MusicTrack.TITLE)
 
+        scrimView.background = RetroUi.menuScrimBg()
         val chosen = settings.selectedCharacter
         bgGameView.engine.character = chosen
         heroStageView.character = chosen
+        heroStageView.invalidate()
         heroCard.background = RetroUi.panelBackground(this, Color.parseColor("#E8131B3A"), chosen.hairColor)
         heroNameText.text = chosen.displayName.uppercase()
         heroNameText.setTextColor(chosen.hairColor)
         heroAbilityBadge.text = "★ ${chosen.abilityName.uppercase()}"
 
         highScoreBadge.text = "★ ${String.format("%06d", settings.highScore)}"
+        divaPointsBadge.text = "💎 ${shop.balance} DP"
         val clearedCount = (0 until LevelLibrary.LEVEL_COUNT).count { settings.isLevelCleared(it) }
         worldsClearedBadge.text = "🗺 $clearedCount/${LevelLibrary.LEVEL_COUNT}"
 

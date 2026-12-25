@@ -29,13 +29,24 @@ enum class LevelTheme {
  * Procedural 16-bit pixel art sprite generator & cache.
  * Every sprite is authored on a crisp 16x16 or 16x22 pixel grid and drawn with nearest-neighbor scaling.
  */
+data class Cosmetics(
+    val accessoryId: String? = null,
+    val dyeId: String? = null,
+    val trailId: String? = null
+)
+
 object PixelArtSprites {
+
+    @Volatile
+    var activeCosmetics: Cosmetics = Cosmetics()
 
     private data class CharSpriteKey(
         val charId: String,
         val pose: SpritePose,
         val facingRight: Boolean,
-        val firePower: Boolean
+        val firePower: Boolean,
+        val accessoryId: String?,
+        val dyeId: String?
     )
 
     private val charCache = java.util.concurrent.ConcurrentHashMap<CharSpriteKey, Bitmap>()
@@ -52,11 +63,12 @@ object PixelArtSprites {
         character: PlayableCharacter,
         pose: SpritePose,
         facingRight: Boolean,
-        firePower: Boolean
+        firePower: Boolean,
+        cosmetics: Cosmetics = activeCosmetics
     ): Bitmap {
-        val key = CharSpriteKey(character.id, pose, facingRight, firePower)
+        val key = CharSpriteKey(character.id, pose, facingRight, firePower, cosmetics.accessoryId, cosmetics.dyeId)
         return charCache.getOrPut(key) {
-            val base = buildCharacterBitmap(character, pose, firePower)
+            val base = buildCharacterBitmap(character, pose, firePower, cosmetics)
             if (facingRight) base else flipHorizontal(base)
         }
     }
@@ -69,22 +81,24 @@ object PixelArtSprites {
         character: PlayableCharacter,
         pose: SpritePose,
         facingRight: Boolean,
-        firePower: Boolean
+        firePower: Boolean,
+        cosmetics: Cosmetics = activeCosmetics
     ): Bitmap {
-        val key = CharSpriteKey(character.id, pose, facingRight, firePower)
+        val key = CharSpriteKey(character.id, pose, facingRight, firePower, cosmetics.accessoryId, cosmetics.dyeId)
         return uiCharCache.getOrPut(key) {
-            val raw = getCharacterSprite(character, pose, facingRight, firePower)
+            val raw = getCharacterSprite(character, pose, facingRight, firePower, cosmetics)
             Bitmap.createScaledBitmap(raw, raw.width * 8, raw.height * 8, false)
         }
     }
 
     /**
-     * Generates a 16x22 pixel-art character sprite with distinct hair, accessories, outfit, and walk/jump poses.
+     * Generates a 16x22 pixel-art character sprite with distinct hair, accessories, outfit dyes, and walk/jump poses.
      */
     private fun buildCharacterBitmap(
         c: PlayableCharacter,
         pose: SpritePose,
-        firePower: Boolean
+        firePower: Boolean,
+        cosmetics: Cosmetics
     ): Bitmap {
         val w = 16
         val h = 22
@@ -97,9 +111,16 @@ object PixelArtSprites {
 
         val hair = if (firePower) blendColor(c.hairColor, Color.WHITE, 0.25f) else c.hairColor
         val hairShade = if (firePower) c.accentColor else c.hairShade
-        val outfit1 = if (firePower) Color.parseColor("#FFF8E1") else c.outfitPrimary
-        val outfit2 = if (firePower) c.accentColor else c.outfitSecondary
-        val accent = if (firePower) Color.parseColor("#FFD54F") else c.accentColor
+        val (baseOutfit1, baseOutfit2, baseAccent) = when (cosmetics.dyeId) {
+            "dye_snow" -> Triple(Color.parseColor("#F0F9FF"), Color.parseColor("#38BDF8"), Color.parseColor("#BAE6FD"))
+            "dye_sakura" -> Triple(Color.parseColor("#FCE7F3"), Color.parseColor("#F472B6"), Color.parseColor("#FDE68A"))
+            "dye_midnight" -> Triple(Color.parseColor("#1E1B4B"), Color.parseColor("#6D28D9"), Color.parseColor("#C4B5FD"))
+            "dye_gold" -> Triple(Color.parseColor("#FEF08A"), Color.parseColor("#D97706"), Color.parseColor("#FFFFFF"))
+            else -> Triple(c.outfitPrimary, c.outfitSecondary, c.accentColor)
+        }
+        val outfit1 = if (firePower) Color.parseColor("#FFF8E1") else baseOutfit1
+        val outfit2 = if (firePower) baseAccent else baseOutfit2
+        val accent = if (firePower) Color.parseColor("#FFD54F") else baseAccent
 
         fun px(x: Int, y: Int, col: Int) {
             if (x in 0 until w && y in 0 until h) bmp.setPixel(x, y, col)
@@ -285,6 +306,66 @@ object PixelArtSprites {
                 rect(10, 17, 2, 2, skin)
                 rect(4, 20, 2, 2, shoe)
                 rect(11, 18, 3, 2, shoe)
+            }
+        }
+
+        // --- Diva Shop Accessories (crisp 16x22 pixel-art overlays) ---
+        when (cosmetics.accessoryId) {
+            "acc_cat_ears" -> {
+                val earDark = Color.parseColor("#2B1F3A")
+                val earInner = Color.parseColor("#FF8EC6")
+                // Left ear
+                px(4, 0 + bobY, earDark); px(5, 0 + bobY, earDark)
+                px(3, 1 + bobY, earDark); px(4, 1 + bobY, earInner); px(5, 1 + bobY, earDark)
+                px(3, 2 + bobY, earDark); px(4, 2 + bobY, earInner)
+                // Right ear
+                px(10, 0 + bobY, earDark); px(11, 0 + bobY, earDark)
+                px(10, 1 + bobY, earDark); px(11, 1 + bobY, earInner); px(12, 1 + bobY, earDark)
+                px(11, 2 + bobY, earInner); px(12, 2 + bobY, earDark)
+            }
+            "acc_headphones" -> {
+                val band = Color.parseColor("#1E293B")
+                val glow = Color.parseColor("#2DD4BF")
+                // Headband over top
+                rect(4, 1 + bobY, 8, 1, band)
+                px(3, 2 + bobY, band); px(12, 2 + bobY, band)
+                px(3, 3 + bobY, band); px(12, 3 + bobY, band)
+                // Glowing earcups on sides
+                rect(2, 5 + bobY, 2, 4, band)
+                rect(2, 6 + bobY, 1, 2, glow)
+                rect(12, 5 + bobY, 2, 4, band)
+                rect(13, 6 + bobY, 1, 2, glow)
+            }
+            "acc_shades" -> {
+                val frame = Color.parseColor("#0F172A")
+                val lens = Color.parseColor("#1E293B")
+                val shine = Color.parseColor("#E2E8F0")
+                rect(5, 7 + bobY, 7, 2, frame)
+                rect(6, 7 + bobY, 2, 2, lens)
+                rect(9, 7 + bobY, 2, 2, lens)
+                px(6, 7 + bobY, shine)
+                px(9, 7 + bobY, shine)
+            }
+            "acc_tiara" -> {
+                val gold = Color.parseColor("#FFD54F")
+                val goldBright = Color.parseColor("#FFF8B0")
+                val gem = Color.parseColor("#FF4D8D")
+                rect(5, 2 + bobY, 6, 1, gold)
+                px(5, 1 + bobY, goldBright)
+                px(8, 0 + bobY, goldBright); px(7, 1 + bobY, gold); px(8, 1 + bobY, gem); px(9, 1 + bobY, gold)
+                px(10, 1 + bobY, goldBright)
+            }
+            "acc_santa" -> {
+                val red = Color.parseColor("#DC2626")
+                val redDark = Color.parseColor("#991B1B")
+                // Fluffy white brim
+                rect(4, 2 + bobY, 8, 2, white)
+                // Red pointed cap
+                rect(5, 1 + bobY, 6, 1, red)
+                rect(6, 0 + bobY, 4, 1, red)
+                px(4, 1 + bobY, redDark)
+                // Hanging white pom-pom on left side
+                rect(2, 1 + bobY, 2, 2, white)
             }
         }
 

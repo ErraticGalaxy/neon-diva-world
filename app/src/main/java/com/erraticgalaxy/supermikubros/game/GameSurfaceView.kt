@@ -315,7 +315,34 @@ class GameSurfaceView @JvmOverloads constructor(
         // 1. Parallax 16-bit Background
         drawParallaxBackground(canvas, w, worldH, tilePx, theme)
 
-        // 2. Tilemap
+        // 1b. Behind-Tile Entities: Pipe Flowers (SPEAKER_PLANT) & emerging Power-Ups
+        // Drawn BEFORE pipes & ?-blocks so flowers slide cleanly INTO/OUT OF pipe mouths!
+        for (e in engine.enemies) {
+            if (e.kind != EnemyKind.SPEAKER_PLANT) continue
+            val sx = e.x * tilePx - camPx
+            if (sx + e.width * tilePx < -tilePx || sx > w + tilePx) continue
+            val sy = e.y * tilePx
+            dstRect.set(sx, sy, sx + e.width * tilePx, sy + e.height * tilePx)
+            PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile("ENEMY_SPEAKER", theme, animFrame / 2), dstRect)
+        }
+        for (pu in engine.powerUps) {
+            if (pu.emergeTimer <= 0f) continue
+            val key = when (pu.kind) {
+                PowerUpKind.SUPER_MIC -> "MIC_SUPER"
+                PowerUpKind.DIVA_FLOWER -> "DIVA_FLOWER"
+                PowerUpKind.STAR -> "STAR"
+                PowerUpKind.ONE_UP -> "ONE_UP"
+            }
+            dstRect.set(
+                pu.x * tilePx - camPx,
+                pu.y * tilePx,
+                (pu.x + 0.88f) * tilePx - camPx,
+                (pu.y + 0.88f) * tilePx
+            )
+            PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame), dstRect)
+        }
+
+        // 2. Tilemap (drawn ON TOP of pipe flowers & emerging power-ups for authentic masking!)
         val startCol = max(0, kotlin.math.floor(engine.cameraX).toInt() - 1)
         val endCol = min(engine.level.width - 1, kotlin.math.ceil(engine.cameraX + w / tilePx).toInt() + 1)
 
@@ -386,8 +413,9 @@ class GameSurfaceView @JvmOverloads constructor(
             }
         }
 
-        // 4. Power-Ups
+        // 4. Emerged Power-Ups
         for (pu in engine.powerUps) {
+            if (pu.emergeTimer > 0f) continue
             val key = when (pu.kind) {
                 PowerUpKind.SUPER_MIC -> "MIC_SUPER"
                 PowerUpKind.DIVA_FLOWER -> "DIVA_FLOWER"
@@ -403,8 +431,9 @@ class GameSurfaceView @JvmOverloads constructor(
             PixelArtSprites.drawScaled(canvas, PixelArtSprites.getTile(key, theme, animFrame), dstRect)
         }
 
-        // 5. Enemies
+        // 5. Foreground Enemies (Glitch-Bots, Beat-Shells, Boss)
         for (e in engine.enemies) {
+            if (e.kind == EnemyKind.SPEAKER_PLANT) continue
             val sx = e.x * tilePx - camPx
             if (sx + e.width * tilePx < -tilePx || sx > w + tilePx) continue
             val sy = e.y * tilePx

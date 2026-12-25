@@ -349,7 +349,7 @@ object LevelLibrary {
 
         // Exit staircase & Flagpole
         placeStairs(g, 158, 7, ascending = true)
-        val flagX = 171
+        val flagX = 169
         placeFlagpole(g, flagX)
 
         return LevelSpec(

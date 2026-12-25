@@ -17,7 +17,6 @@ import com.erraticgalaxy.supermikubros.data.SettingsManager
 import com.erraticgalaxy.supermikubros.game.GameEngine
 import com.erraticgalaxy.supermikubros.game.GameSurfaceView
 import com.erraticgalaxy.supermikubros.game.LevelLibrary
-import com.erraticgalaxy.supermikubros.model.PlayableCharacter
 
 /**
  * Fullscreen Gameplay Activity hosting GameSurfaceView plus Pause, Stage Clear, and Game Over overlays.
@@ -127,7 +126,6 @@ class GameActivity : AppCompatActivity() {
         )
 
         addModalBtn(card, "▶ RESUME GAME", RetroUi.MIKU_TEAL) { hideOverlayAndResume() }
-        addModalBtn(card, "★ QUICK-SWAP CHARACTER", RetroUi.MIKU_PINK) { showQuickCharSwapOverlay() }
         addModalBtn(card, "↺ RESTART STAGE", RetroUi.GOLD) {
             engine.loadLevel(engine.levelIndex, resetScore = false, keepPower = false)
             hideOverlayAndResume()
@@ -139,36 +137,6 @@ class GameActivity : AppCompatActivity() {
 
         overlayContainer.addView(card)
         overlayContainer.visibility = View.VISIBLE
-    }
-
-    private fun showQuickCharSwapOverlay() {
-        overlayContainer.removeAllViews()
-        val card = buildModalCard("★ SWAP DIVA MID-STAGE", RetroUi.MIKU_PINK)
-        val chars = PlayableCharacter.entries
-        for (i in chars.indices step 2) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = RetroUi.dp(context, 6f)
-                }
-            }
-            for (j in i..minOf(i + 1, chars.lastIndex)) {
-                val c = chars[j]
-                val b = RetroUi.retroButton(this, c.shortName, c.hairColor, textSizeSp = 12f) {
-                    settings.selectedCharacter = c
-                    engine.character = c
-                    hideOverlayAndResume()
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (j == i) marginEnd = RetroUi.dp(context, 6f)
-                    }
-                }
-                row.addView(b)
-            }
-            card.addView(row)
-        }
-        addModalBtn(card, "◀ BACK TO PAUSE", RetroUi.TEXT_MUTED) { showPauseOverlay() }
-        overlayContainer.addView(card)
     }
 
     private fun showStageClearOverlay(levelIdx: Int, finalScore: Int, hasNext: Boolean) {

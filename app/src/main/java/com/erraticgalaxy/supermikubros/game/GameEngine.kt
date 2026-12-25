@@ -63,7 +63,8 @@ data class PowerUpEntity(
     var y: Float,
     var vx: Float,
     var vy: Float,
-    var emergeTimer: Float = 0.35f,
+    val targetY: Float = y,
+    var emergeTimer: Float = 0.40f,
     var alive: Boolean = true
 )
 
@@ -233,24 +234,38 @@ class GameEngine(
 
         for (spawn in level.enemies) {
             val isBoss = spawn.kind == EnemyKind.DIVA_BOSS
-            val w = if (isBoss) 1.55f else 0.86f
-            val h = if (isBoss) 1.55f else 0.88f
+            val isPlant = spawn.kind == EnemyKind.SPEAKER_PLANT
+            val w = when {
+                isBoss -> 1.55f
+                isPlant -> 0.90f
+                else -> 0.86f
+            }
+            val h = when {
+                isBoss -> 1.55f
+                isPlant -> 1.00f
+                else -> 0.88f
+            }
             val vx = when (spawn.kind) {
                 EnemyKind.SPEAKER_PLANT -> 0f
                 EnemyKind.DIVA_BOSS -> -2.4f
                 EnemyKind.BEAT_SHELL -> -2.2f
                 EnemyKind.GLITCH_BOT -> -1.9f
             }
+            // Center pipe flowers horizontally inside the 2-tile pipe (tileX .. tileX+2)
+            // and anchor to the pipe top surface (spawn.tileY + 1).
+            val spawnX = if (isPlant) spawn.tileX + 0.55f else spawn.tileX.toFloat()
+            val pipeTopY = (spawn.tileY + 1).toFloat()
+            val spawnY = if (isPlant) pipeTopY + 0.12f else spawn.tileY.toFloat() - (h - 1f).coerceAtLeast(0f)
             enemies += EnemyEntity(
                 kind = spawn.kind,
-                x = spawn.tileX.toFloat(),
-                y = spawn.tileY.toFloat() - (h - 1f).coerceAtLeast(0f),
+                x = spawnX,
+                y = spawnY,
                 vx = vx,
                 vy = 0f,
                 width = w,
                 height = h,
                 hp = if (isBoss) 5 else 1,
-                anchorY = spawn.tileY.toFloat()
+                anchorY = if (isPlant) pipeTopY else spawn.tileY.toFloat()
             )
         }
 
@@ -362,7 +377,7 @@ class GameEngine(
             player.jumpBufferTimer = max(0f, player.jumpBufferTimer - dt)
         }
 
-        val baseJumpVel = -14.8f * character.jumpMultiplier
+        val baseJumpVel = -18.2f * character.jumpMultiplier
         val speedJumpBonus = -min(1.6f, abs(player.vx) * 0.16f)
 
         if (player.jumpBufferTimer > 0f && player.coyoteTimer > 0f) {
@@ -375,7 +390,7 @@ class GameEngine(
         } else if (jumpJustPressed && !player.onGround && player.airJumpsRemaining > 0) {
             // Teto's iconic Twin-Drill Double Jump!
             player.airJumpsRemaining--
-            player.vy = baseJumpVel * 0.92f
+            player.vy = baseJumpVel * 0.86f
             sfx(SfxType.DOUBLE_JUMP)
             for (k in 0 until 8) {
                 spawnSparkle(player.x + player.width * 0.5f, player.y + player.height, character.hairColor)
@@ -383,12 +398,12 @@ class GameEngine(
         }
 
         // Variable jump height: releasing jump early cuts upward velocity
-        if (!input.jump && player.vy < -5.5f) {
+        if (!input.jump && player.vy < -6.0f) {
             player.vy *= 0.62f
         }
 
         // Gravity + Luka/IA Air Glide
-        var gravity = 36.5f * character.gravityMultiplier
+        var gravity = 36.0f * character.gravityMultiplier
         if (character.canGlide && input.jump && player.vy > 0f && !player.onGround) {
             gravity *= 0.24f
             if (player.vy > 3.0f) player.vy = 3.0f
@@ -628,12 +643,17 @@ class GameEngine(
             PowerUpKind.STAR -> 3.6f
             else -> 2.6f
         }
+        // ty is the row directly above the bumped ?-block (whose top edge is ty + 1).
+        // Start tucked inside the block and rise smoothly until flush on top (ty + 0.14f).
+        val restY = ty + 0.14f
         powerUps += PowerUpEntity(
             kind = kind,
             x = tx + 0.08f,
-            y = ty + 0.7f,
+            y = ty + 0.96f,
             vx = vx,
-            vy = 0f
+            vy = 0f,
+            targetY = restY,
+            emergeTimer = 0.40f
         )
         sfx(SfxType.POWERUP_SPAWN)
     }
@@ -728,8 +748,9 @@ class GameEngine(
         for (p in powerUps) {
             if (!p.alive) continue
             if (p.emergeTimer > 0f) {
-                p.emergeTimer -= dt
-                p.y -= dt * 2.1f
+                p.emergeTimer = max(0f, p.emergeTimer - dt)
+                p.y = max(p.targetY, p.y - dt * 2.15f)
+                if (p.emergeTimer == 0f) p.y = p.targetY
                 continue
             }
 
@@ -797,6 +818,10 @@ class GameEngine(
         onHaptic?.invoke()
     }
 
+    fun isEnemyHiddenInPipe(e: EnemyEntity): Boolean {
+        return e.kind == EnemyKind.SPEAKER_PLANT && e.y >= e.anchorY - 0.16f
+    }
+
     private fun updateEnemies(dt: Float) {
         for (e in enemies) {
             if (!e.alive) continue
@@ -809,75 +834,100 @@ class GameEngine(
             // Activate enemies within camera proximity
             if (abs(e.x - player.x) > 22f) continue
 
-            e.aiTimer += dt
+            if (e.kind == EnemyKind.SPEAKER_PLANT) {
+                // Authentic Mario Piranha Plant cycle:
+                // 0.0..1.4s hidden inside pipe -> 1.4..2.1s rise out -> 2.1..3.5s chomp at top -> 3.5..4.2s retract inside -> 4.2..4.4s rest
+                val hiddenY = e.anchorY + 0.12f
+                val emergedY = e.anchorY - e.height
+                val playerCenterX = player.x + player.width * 0.5f
+                val plantCenterX = e.x + e.width * 0.5f
+                val playerNearPipe = abs(playerCenterX - plantCenterX) < 1.35f
 
-            when (e.kind) {
-                EnemyKind.SPEAKER_PLANT -> {
-                    // Oscillate vertically in & out of its pipe
-                    val cycle = sin(e.aiTimer * 2.1f)
-                    val offset = ((cycle + 1f) * 0.5f) * 1.15f
-                    e.y = e.anchorY + offset
+                // If completely hidden inside the pipe and player is standing right by the pipe, stay hidden!
+                if (e.aiTimer < 1.4f && playerNearPipe) {
+                    e.y = hiddenY
+                } else {
+                    e.aiTimer = (e.aiTimer + dt) % 4.4f
+                    val t = e.aiTimer
+                    e.y = when {
+                        t < 1.4f -> hiddenY
+                        t < 2.1f -> {
+                            val frac = (t - 1.4f) / 0.7f
+                            hiddenY + (emergedY - hiddenY) * frac
+                        }
+                        t < 3.5f -> emergedY
+                        t < 4.2f -> {
+                            val frac = (t - 3.5f) / 0.7f
+                            emergedY + (hiddenY - emergedY) * frac
+                        }
+                        else -> hiddenY
+                    }
                 }
-                EnemyKind.DIVA_BOSS -> {
-                    // Patrol bridge, hop periodically, and fire purple synth bolts!
-                    e.x += e.vx * dt
-                    if (e.x < 137f) { e.x = 137f; e.vx = 2.6f }
-                    if (e.x > 149f) { e.x = 149f; e.vx = -2.6f }
-                    e.vy = (e.vy + 26f * dt).coerceAtMost(14f)
-                    e.y += e.vy * dt
-                    if (e.y + e.height >= 11f) {
-                        e.y = 11f - e.height
-                        e.vy = 0f
-                        if ((e.aiTimer * 10).toInt() % 23 == 0) {
-                            e.vy = -10.5f
+            } else {
+                e.aiTimer += dt
+                when (e.kind) {
+                    EnemyKind.DIVA_BOSS -> {
+                        // Patrol bridge, hop periodically, and fire purple synth bolts!
+                        e.x += e.vx * dt
+                        if (e.x < 137f) { e.x = 137f; e.vx = 2.6f }
+                        if (e.x > 149f) { e.x = 149f; e.vx = -2.6f }
+                        e.vy = (e.vy + 26f * dt).coerceAtMost(14f)
+                        e.y += e.vy * dt
+                        if (e.y + e.height >= 11f) {
+                            e.y = 11f - e.height
+                            e.vy = 0f
+                            if ((e.aiTimer * 10).toInt() % 23 == 0) {
+                                e.vy = -10.5f
+                            }
+                        }
+                        if (e.aiTimer > 1.75f) {
+                            e.aiTimer = 0f
+                            val dir = if (player.x < e.x) -1f else 1f
+                            projectiles += ProjectileEntity(
+                                x = e.x + (if (dir > 0) e.width else -0.3f),
+                                y = e.y + 0.55f,
+                                vx = dir * 6.4f,
+                                vy = 0f,
+                                fromPlayer = false,
+                                color = Color.parseColor("#FF2E63"),
+                                life = 4f
+                            )
                         }
                     }
-                    if (e.aiTimer > 1.75f) {
-                        e.aiTimer = 0f
-                        val dir = if (player.x < e.x) -1f else 1f
-                        projectiles += ProjectileEntity(
-                            x = e.x + (if (dir > 0) e.width else -0.3f),
-                            y = e.y + 0.55f,
-                            vx = dir * 6.4f,
-                            vy = 0f,
-                            fromPlayer = false,
-                            color = Color.parseColor("#FF2E63"),
-                            life = 4f
-                        )
-                    }
-                }
-                EnemyKind.GLITCH_BOT, EnemyKind.BEAT_SHELL -> {
-                    e.vy = (e.vy + 32f * dt).coerceAtMost(16f)
-                    val nextX = e.x + e.vx * dt
-                    val checkCol = kotlin.math.floor(if (e.vx > 0) nextX + e.width else nextX).toInt()
-                    val bodyRow = kotlin.math.floor(e.y + e.height * 0.5f).toInt()
-                    if (level.getTile(checkCol, bodyRow).solid) {
-                        e.vx = -e.vx
-                    } else {
-                        e.x = nextX
-                    }
+                    EnemyKind.GLITCH_BOT, EnemyKind.BEAT_SHELL -> {
+                        e.vy = (e.vy + 32f * dt).coerceAtMost(16f)
+                        val nextX = e.x + e.vx * dt
+                        val checkCol = kotlin.math.floor(if (e.vx > 0) nextX + e.width else nextX).toInt()
+                        val bodyRow = kotlin.math.floor(e.y + e.height * 0.5f).toInt()
+                        if (level.getTile(checkCol, bodyRow).solid) {
+                            e.vx = -e.vx
+                        } else {
+                            e.x = nextX
+                        }
 
-                    e.y += e.vy * dt
-                    val footRow = kotlin.math.floor(e.y + e.height).toInt()
-                    val midCol = kotlin.math.floor(e.x + e.width * 0.5f).toInt()
-                    if (level.getTile(midCol, footRow).solid) {
-                        e.y = footRow - e.height
-                        e.vy = 0f
-                    }
+                        e.y += e.vy * dt
+                        val footRow = kotlin.math.floor(e.y + e.height).toInt()
+                        val midCol = kotlin.math.floor(e.x + e.width * 0.5f).toInt()
+                        if (level.getTile(midCol, footRow).solid) {
+                            e.y = footRow - e.height
+                            e.vy = 0f
+                        }
 
-                    // Moving Beat-Shell knocks out other enemies in its path!
-                    if (e.inShell && e.shellMoving) {
-                        for (other in enemies) {
-                            if (other !== e && other.alive && !other.squished && other.kind != EnemyKind.DIVA_BOSS) {
-                                if (overlaps(e.x, e.y, e.width, e.height, other.x, other.y, other.width, other.height)) {
-                                    other.alive = false
-                                    addScore(200, other.x, other.y)
-                                    sfx(SfxType.STOMP)
-                                    spawnSparkleBurst(other.x + 0.4f, other.y + 0.4f, Color.parseColor("#39C5BB"))
+                        // Moving Beat-Shell knocks out other enemies in its path!
+                        if (e.inShell && e.shellMoving) {
+                            for (other in enemies) {
+                                if (other !== e && other.alive && !other.squished && other.kind != EnemyKind.DIVA_BOSS && !isEnemyHiddenInPipe(other)) {
+                                    if (overlaps(e.x, e.y, e.width, e.height, other.x, other.y, other.width, other.height)) {
+                                        other.alive = false
+                                        addScore(200, other.x, other.y)
+                                        sfx(SfxType.STOMP)
+                                        spawnSparkleBurst(other.x + 0.4f, other.y + 0.4f, Color.parseColor("#39C5BB"))
+                                    }
                                 }
                             }
                         }
                     }
+                    EnemyKind.SPEAKER_PLANT -> Unit
                 }
             }
 
@@ -885,6 +935,9 @@ class GameEngine(
                 e.alive = false
                 continue
             }
+
+            // Skip collision while a pipe flower is hidden safely inside its pipe
+            if (isEnemyHiddenInPipe(e)) continue
 
             // Player <-> Enemy interaction
             if (overlaps(player.x, player.y, player.width, player.height, e.x, e.y, e.width, e.height)) {
@@ -1020,7 +1073,7 @@ class GameEngine(
 
                 // Hit enemies
                 for (e in enemies) {
-                    if (e.alive && !e.squished && overlaps(pr.x, pr.y, 0.38f, 0.38f, e.x, e.y, e.width, e.height)) {
+                    if (e.alive && !e.squished && !isEnemyHiddenInPipe(e) && overlaps(pr.x, pr.y, 0.38f, 0.38f, e.x, e.y, e.width, e.height)) {
                         pr.alive = false
                         e.hp--
                         spawnSparkleBurst(pr.x, pr.y, pr.color)

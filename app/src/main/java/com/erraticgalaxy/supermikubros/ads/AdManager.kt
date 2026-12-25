@@ -23,7 +23,7 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Safe, main-thread Google AdMob controller for Super Miku Girls.
+ * Safe, main-thread Google AdMob controller for Neon Diva World.
  *
  * Uses Google's official test Ad Unit IDs out of the box so ads work safely during
  * pre-alpha testing without risking invalid-traffic penalties. Replace the constants

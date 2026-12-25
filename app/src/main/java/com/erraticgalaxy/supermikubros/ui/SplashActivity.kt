@@ -312,18 +312,18 @@ class SplashActivity : AppCompatActivity() {
             titleStrokePaint.strokeWidth = (titleSize * 0.16f).coerceAtLeast(5f)
 
             titleStrokePaint.color = Color.parseColor("#180A06")
-            canvas.drawText("SUPER MIKU GIRLS", cx + 3f, titleY + 4f, titleStrokePaint)
+            canvas.drawText("NEON DIVA WORLD", cx + 3f, titleY + 4f, titleStrokePaint)
             titlePaint.color = RetroUi.MIKU_PINK
-            canvas.drawText("SUPER MIKU GIRLS", cx + 2f, titleY + 2f, titlePaint)
+            canvas.drawText("NEON DIVA WORLD", cx + 2f, titleY + 2f, titlePaint)
             titleStrokePaint.color = Color.parseColor("#0D132B")
-            canvas.drawText("SUPER MIKU GIRLS", cx, titleY, titleStrokePaint)
+            canvas.drawText("NEON DIVA WORLD", cx, titleY, titleStrokePaint)
             titlePaint.shader = titleShader
-            canvas.drawText("SUPER MIKU GIRLS", cx, titleY, titlePaint)
+            canvas.drawText("NEON DIVA WORLD", cx, titleY, titlePaint)
             titlePaint.shader = null
 
             subPaint.textSize = min(plaqueW * 0.028f, plaqueH * 0.16f).coerceAtLeast(10f * density)
             subPaint.color = RetroUi.GOLD
-            canvas.drawText("★ 8 WORLDS • DIVA SHOP • DIVA STUDIO PRO • v${BuildConfig.VERSION_NAME} ★", cx, plaqueTop + plaqueH * 0.84f, subPaint)
+            canvas.drawText("★ ARCADE • 8 WORLDS • DIVA STUDIO PRO • v${BuildConfig.VERSION_NAME} ★", cx, plaqueTop + plaqueH * 0.84f, subPaint)
             canvas.restore()
 
             // 8. Sound-Check Loading Bar + Tap-to-Skip hint

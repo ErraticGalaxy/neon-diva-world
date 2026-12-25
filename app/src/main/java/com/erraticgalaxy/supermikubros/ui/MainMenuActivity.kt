@@ -47,7 +47,8 @@ class MainMenuActivity : AppCompatActivity() {
     private lateinit var shop: com.erraticgalaxy.supermikubros.data.ShopManager
     private lateinit var bgGameView: GameSurfaceView
     private lateinit var scrimView: View
-    private lateinit var logoBanner: SuperMikuLogoView
+    private lateinit var concertBackdrop: ConcertBackdropView
+    private lateinit var logoBanner: NeonDivaLogoView
     private lateinit var heroStageView: DivaStagePreviewView
     private lateinit var heroCard: LinearLayout
     private lateinit var heroNameText: TextView
@@ -95,19 +96,26 @@ class MainMenuActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         )
 
+        // 1b. Matching Concert Stage Spotlights, Twinkling Starfield & Equalizer (matches Splash Screen!)
+        concertBackdrop = ConcertBackdropView(this)
+        root.addView(
+            concertBackdrop,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        )
+
         // 2. Main Arcade Foreground Container
         val mainCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(RetroUi.dp(context, 18f), RetroUi.dp(context, 8f), RetroUi.dp(context, 18f), RetroUi.dp(context, 8f))
         }
 
-        // Top Fancy Bolted Mario-Style Arcade Title Sign + Quick Mute Music Button!
+        // Top Fancy Bolted Arcade Title Sign (NEON DIVA WORLD) + Quick Mute Music Button!
         val topHeader = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, RetroUi.dp(context, 88f)).apply {
                 bottomMargin = RetroUi.dp(context, 6f)
             }
         }
-        logoBanner = SuperMikuLogoView(this).apply {
+        logoBanner = NeonDivaLogoView(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
         topHeader.addView(logoBanner)
@@ -416,13 +424,19 @@ class MainMenuActivity : AppCompatActivity() {
 
         scrimView.background = RetroUi.menuScrimBg()
         val chosen = settings.selectedCharacter
+        val gfx = settings.graphicsQuality
         bgGameView.updateEngine { it.character = chosen }
         bgGameView.paused = false
+        concertBackdrop.quality = gfx
+        concertBackdrop.active = true
+        concertBackdrop.postInvalidateDelayed(gfx.menuFrameDelayMs)
+        logoBanner.frameDelayMs = gfx.menuFrameDelayMs
         logoBanner.active = true
-        logoBanner.postInvalidateDelayed(33L)
+        logoBanner.postInvalidateDelayed(gfx.menuFrameDelayMs)
         heroStageView.character = chosen
+        heroStageView.frameDelayMs = gfx.menuFrameDelayMs
         heroStageView.active = true
-        heroStageView.postInvalidateDelayed(33L)
+        heroStageView.postInvalidateDelayed(gfx.menuFrameDelayMs)
         heroCard.background = RetroUi.panelBackground(this, Color.parseColor("#E8131B3A"), chosen.hairColor)
         heroNameText.text = chosen.displayName.uppercase()
         heroNameText.setTextColor(chosen.hairColor)
@@ -470,6 +484,7 @@ class MainMenuActivity : AppCompatActivity() {
         super.onPause()
         try { bannerAdView?.pause() } catch (_: Throwable) {}
         bgGameView.paused = true
+        concertBackdrop.active = false
         logoBanner.active = false
         heroStageView.active = false
         ChiptuneEngine.setPaused(true)
@@ -487,12 +502,91 @@ class MainMenuActivity : AppCompatActivity() {
     }
 
     /**
-     * Fancy Mario-Style Bolted Arcade Title Plaque featuring Bungee 3D outlined typography,
-     * sweeping gloss glint, corner rivets, spinning pixel coins, and floating music notes!
+     * Sweeping Concert Stage Spotlight Cones, Twinkling Neon Starfield, and Ambient Equalizer
+     * matching the upgraded Neon Diva World Splash Screen!
      */
-    private class SuperMikuLogoView(context: Context) : View(context) {
+    private class ConcertBackdropView(context: Context) : View(context) {
         var active = true
+        var quality = com.erraticgalaxy.supermikubros.data.GraphicsQuality.REGULAR
         private val startMs = System.currentTimeMillis()
+        private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val beamPath = android.graphics.Path()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (quality == com.erraticgalaxy.supermikubros.data.GraphicsQuality.LOW) return
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+
+            val elapsed = (System.currentTimeMillis() - startMs) / 1000f
+            val cx = w * 0.5f
+            val sway = sin(elapsed * 1.7f) * w * 0.14f
+            val beamAlpha = if (quality == com.erraticgalaxy.supermikubros.data.GraphicsQuality.ULTRA_4K) 38 else 24
+
+            // Sweeping Concert Spotlight Cones (identical aesthetic to Splash Screen)
+            drawBeam(canvas, w * 0.14f, 0f, cx - w * 0.10f + sway, h, w * 0.15f, Color.argb(beamAlpha, 57, 197, 187))
+            drawBeam(canvas, w * 0.86f, 0f, cx + w * 0.10f - sway, h, w * 0.15f, Color.argb(beamAlpha, 255, 77, 141))
+            if (quality.enableGlowAndSpotlights) {
+                drawBeam(canvas, cx, 0f, cx, h, w * 0.16f, Color.argb(beamAlpha - 6, 255, 213, 79))
+            }
+
+            // Twinkling 16-bit Pixel Stars
+            val starCount = if (quality.enableGlowAndSpotlights) 24 else 12
+            for (i in 0 until starCount) {
+                val sx = ((i * 197 + 43) % 100) / 100f * w
+                val sy = ((i * 131 + 29) % 72) / 100f * h
+                val twinkle = (0.35f + 0.65f * abs(sin(elapsed * 2.9 + i))).toFloat()
+                paint.color = when (i % 3) {
+                    0 -> RetroUi.MIKU_CYAN
+                    1 -> RetroUi.GOLD
+                    else -> Color.WHITE
+                }
+                paint.alpha = (twinkle * 165).toInt()
+                val sz = if (i % 4 == 0) 3.8f * density else 2.4f * density
+                canvas.drawRect(sx, sy, sx + sz, sy + sz, paint)
+            }
+            paint.alpha = 255
+
+            // Ambient bottom spectrum bars
+            val eqCount = 24
+            val eqStep = w / eqCount
+            for (i in 0 until eqCount) {
+                val wave = abs(sin(elapsed * 5.2 + i * 0.52)).toFloat()
+                val bh = h * (0.025f + wave * 0.085f)
+                paint.color = when (i % 3) {
+                    0 -> Color.argb(40, 57, 197, 187)
+                    1 -> Color.argb(40, 255, 77, 141)
+                    else -> Color.argb(36, 167, 139, 250)
+                }
+                canvas.drawRect(i * eqStep + 3f, h - bh, (i + 1) * eqStep - 3f, h, paint)
+            }
+
+            if (active && isAttachedToWindow) postInvalidateDelayed(quality.menuFrameDelayMs)
+        }
+
+        private fun drawBeam(canvas: Canvas, topX: Float, topY: Float, botX: Float, botY: Float, halfSpread: Float, color: Int) {
+            beamPath.reset()
+            beamPath.moveTo(topX - halfSpread * 0.18f, topY)
+            beamPath.lineTo(topX + halfSpread * 0.18f, topY)
+            beamPath.lineTo(botX + halfSpread, botY)
+            beamPath.lineTo(botX - halfSpread, botY)
+            beamPath.close()
+            paint.color = color
+            canvas.drawPath(beamPath, paint)
+        }
+    }
+
+    /**
+     * Bolted Arcade Title Plaque for NEON DIVA WORLD — matches the Splash Screen plaque seamlessly!
+     */
+    private class NeonDivaLogoView(context: Context) : View(context) {
+        var active = true
+        var frameDelayMs = 33L
+        private val startMs = System.currentTimeMillis()
+        private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        private val plaque = BoltedPlaqueDrawable(accentColor = RetroUi.MIKU_TEAL, density = density)
         private val displayFont = RetroUi.fontDisplay(context)
         private val pixelFont = RetroUi.fontUiBold(context)
 
@@ -511,8 +605,11 @@ class MainMenuActivity : AppCompatActivity() {
             typeface = pixelFont
             textAlign = Paint.Align.CENTER
         }
-        private val rect = RectF()
         private val coinDst = RectF()
+        private var cachedH = -1
+        private var neonShader: LinearGradient? = null
+        private var divaShader: LinearGradient? = null
+        private var worldShader: LinearGradient? = null
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -522,142 +619,103 @@ class MainMenuActivity : AppCompatActivity() {
 
             val t = (System.currentTimeMillis() - startMs) / 1000f
             val cx = w * 0.5f
-            val bob = (sin(t * 3.0) * 2.5).toFloat()
+            val bob = (sin(t * 3.0) * 2.0).toFloat()
 
-            // Bolted Arcade Plaque Frame (classic Super Mario Bros. title sign silhouette!)
-            val signW = min(w * 0.80f, h * 6.8f)
+            val signW = min(w * 0.72f, h * 7.2f)
             val signLeft = cx - signW * 0.5f
             val signRight = cx + signW * 0.5f
-            val signTop = 4f
-            val signBottom = h - 4f
+            val signTop = 2f
+            val signBottom = h - 2f
 
-            // Outer black pixel border + gold bevel + deep synth-plum brick interior
-            paint.color = Color.parseColor("#080914")
-            rect.set(signLeft - 4f, signTop - 2f, signRight + 4f, signBottom + 4f)
-            canvas.drawRoundRect(rect, 18f, 18f, paint)
+            plaque.setBounds(signLeft.toInt(), signTop.toInt(), signRight.toInt(), signBottom.toInt())
+            plaque.draw(canvas)
 
-            paint.shader = LinearGradient(signLeft, signTop, signRight, signBottom, RetroUi.MIKU_TEAL, RetroUi.MIKU_PINK, Shader.TileMode.CLAMP)
-            rect.set(signLeft, signTop, signRight, signBottom)
-            canvas.drawRoundRect(rect, 15f, 15f, paint)
-            paint.shader = null
-
-            paint.shader = LinearGradient(0f, signTop + 5f, 0f, signBottom - 5f, Color.parseColor("#2A164B"), Color.parseColor("#111738"), Shader.TileMode.CLAMP)
-            rect.set(signLeft + 5f, signTop + 5f, signRight - 5f, signBottom - 5f)
-            canvas.drawRoundRect(rect, 11f, 11f, paint)
-            paint.shader = null
-
-            // Animated diagonal light-glint shimmer sweeping across the title plaque!
+            // Animated diagonal metallic shimmer sweep across plaque
             val glintX = signLeft + ((t * 0.35f) % 1.6f - 0.3f) * signW
             canvas.save()
-            canvas.clipRect(signLeft + 5f, signTop + 5f, signRight - 5f, signBottom - 5f)
-            paint.color = Color.argb(26, 255, 255, 255)
+            canvas.clipRect(signLeft + 6f, signTop + 6f, signRight - 6f, signBottom - 6f)
+            paint.color = Color.argb(24, 255, 255, 255)
             canvas.drawRect(glintX, signTop, glintX + signW * 0.08f, signBottom, paint)
             canvas.restore()
 
-            // 4 Golden Mario-sign corner rivets
-            val rv = 9f
-            val bi = 13f
-            drawCornerBolt(canvas, signLeft + bi, signTop + bi, rv)
-            drawCornerBolt(canvas, signRight - bi - rv, signTop + bi, rv)
-            drawCornerBolt(canvas, signLeft + bi, signBottom - bi - rv, rv)
-            drawCornerBolt(canvas, signRight - bi - rv, signBottom - bi - rv, rv)
-
-            // Spinning Pixel Music-Note Coins flanking the plaque!
-            val coinFrame = (t * 6f).toInt() % 4
+            // Spinning Pixel Coins inside/flanking the plaque (matching Splash Screen!)
+            val coinFrame = (t * 7f).toInt() % 4
             val coinBmp = PixelArtSprites.getTile("COIN", LevelTheme.MELODY_MEADOW, coinFrame)
-            val coinSz = h * 0.44f
-            val coinY = h * 0.5f - coinSz * 0.5f + (sin(t * 4.2) * 5f).toFloat()
-            if (signLeft > coinSz + 10f) {
-                coinDst.set(signLeft - coinSz - 12f, coinY, signLeft - 12f, coinY + coinSz)
-                PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
-                coinDst.set(signRight + 12f, coinY, signRight + 12f + coinSz, coinY + coinSz)
-                PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
+            val coinSz = h * 0.42f
+            val coinY = h * 0.5f - coinSz * 0.5f + (sin(t * 4.2) * 3.5f).toFloat()
+            coinDst.set(signLeft + 14f * density, coinY, signLeft + 14f * density + coinSz, coinY + coinSz)
+            PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
+            coinDst.set(signRight - 14f * density - coinSz, coinY, signRight - 14f * density, coinY + coinSz)
+            PixelArtSprites.drawScaled(canvas, coinBmp, coinDst)
+
+            // Crisp 3D Outlined Title: "NEON " (Cyan) + "DIVA " (Pink) + "WORLD" (Gold)
+            val mainSize = min(h * 0.46f, signW * 0.092f)
+            val mainY = signTop + h * 0.60f + bob
+
+            if (cachedH != height || neonShader == null) {
+                cachedH = height
+                neonShader = LinearGradient(0f, mainY - mainSize * 0.85f, 0f, mainY, Color.parseColor("#E0FFFD"), Color.parseColor("#24B8AE"), Shader.TileMode.CLAMP)
+                divaShader = LinearGradient(0f, mainY - mainSize * 0.85f, 0f, mainY, Color.parseColor("#FFC2DC"), Color.parseColor("#FF2E7A"), Shader.TileMode.CLAMP)
+                worldShader = LinearGradient(0f, mainY - mainSize * 0.85f, 0f, mainY, Color.parseColor("#FFF9C4"), Color.parseColor("#FFB300"), Shader.TileMode.CLAMP)
             }
 
-            // Stacked Chunky 3D Outlined Title: "SUPER" (gold) + "MIKU GIRLS" (teal + pink!)
-            val superSize = min(h * 0.28f, signW * 0.075f)
-            val mainSize = min(h * 0.50f, signW * 0.115f)
-
-            val superY = signTop + h * 0.31f + bob * 0.6f
-            drawOutlinedArcadeWord(
-                canvas, "★ SUPER ★", cx, superY, superSize,
-                Color.parseColor("#FFF59D"), Color.parseColor("#FFA000"), Color.parseColor("#4A1400")
-            )
-
-            // Measure "MIKU " and "GIRLS" to color them distinctly side-by-side!
-            val mainY = signTop + h * 0.77f + bob
             textFill.textSize = mainSize
-            val mikuW = textFill.measureText("MIKU ")
-            val girlsW = textFill.measureText("GIRLS")
-            val totalW = mikuW + girlsW
-            val mikuCx = cx - totalW * 0.5f + mikuW * 0.5f
-            val girlsCx = cx + totalW * 0.5f - girlsW * 0.5f
+            val w1 = textFill.measureText("NEON ")
+            val w2 = textFill.measureText("DIVA ")
+            val w3 = textFill.measureText("WORLD")
+            val totalW = w1 + w2 + w3
+            val startX = cx - totalW * 0.5f
 
-            drawOutlinedArcadeWord(
-                canvas, "MIKU ", mikuCx, mainY, mainSize,
-                Color.parseColor("#D8FFFD"), Color.parseColor("#24B8AE"), Color.parseColor("#0A2D36")
-            )
-            drawOutlinedArcadeWord(
-                canvas, "GIRLS", girlsCx, mainY, mainSize,
-                Color.parseColor("#FFB3D1"), Color.parseColor("#FF2E7A"), Color.parseColor("#4A0823")
-            )
+            drawWord(canvas, "NEON ", startX + w1 * 0.5f, mainY, mainSize, neonShader!!, Color.parseColor("#0A2D36"))
+            drawWord(canvas, "DIVA ", startX + w1 + w2 * 0.5f, mainY, mainSize, divaShader!!, Color.parseColor("#4A0823"))
+            drawWord(canvas, "WORLD", startX + w1 + w2 + w3 * 0.5f, mainY, mainSize, worldShader!!, Color.parseColor("#4A2500"))
 
-            // Crisp micro tagline at bottom edge
-            subPaint.textSize = (h * 0.135f).coerceIn(13f, 22f)
+            subPaint.textSize = (h * 0.145f).coerceIn(11f, 20f)
             subPaint.color = RetroUi.GOLD
-            canvas.drawText("16-BIT SYNTH PLATFORMER • 8 PLAYABLE DIVAS", cx, signBottom - 8f, subPaint)
+            canvas.drawText("★ MULTI-GAME ARCADE • 8 WORLDS • DIVA STUDIO PRO ★", cx, signBottom - 9f, subPaint)
 
-            if (active && isAttachedToWindow) postInvalidateDelayed(40L)
+            if (active && isAttachedToWindow) postInvalidateDelayed(frameDelayMs)
         }
 
-        private fun drawOutlinedArcadeWord(
+        private fun drawWord(
             canvas: Canvas,
             text: String,
             cx: Float,
             baselineY: Float,
             size: Float,
-            topCol: Int,
-            botCol: Int,
+            shader: LinearGradient,
             extrudeCol: Int
         ) {
             textStroke.textSize = size
             textStroke.strokeWidth = (size * 0.16f).coerceAtLeast(5f)
             textFill.textSize = size
 
-            // Deep 3D extrusion shadow
             textStroke.color = Color.parseColor("#080A14")
-            canvas.drawText(text, cx + 4f, baselineY + 5f, textStroke)
+            canvas.drawText(text, cx + 3.5f, baselineY + 4.5f, textStroke)
             textFill.shader = null
             textFill.color = extrudeCol
-            canvas.drawText(text, cx + 3f, baselineY + 4f, textFill)
+            canvas.drawText(text, cx + 2.5f, baselineY + 3.5f, textFill)
 
-            // Crisp thick outline + vertical gradient face
             textStroke.color = Color.parseColor("#0B0D1D")
             canvas.drawText(text, cx, baselineY, textStroke)
-            textFill.shader = LinearGradient(0f, baselineY - size * 0.85f, 0f, baselineY, topCol, botCol, Shader.TileMode.CLAMP)
+            textFill.shader = shader
             canvas.drawText(text, cx, baselineY, textFill)
             textFill.shader = null
-        }
-
-        private fun drawCornerBolt(canvas: Canvas, x: Float, y: Float, sz: Float) {
-            paint.color = Color.parseColor("#542400")
-            canvas.drawRect(x + 1.5f, y + 1.5f, x + sz + 1.5f, y + sz + 1.5f, paint)
-            paint.color = RetroUi.GOLD
-            canvas.drawRect(x, y, x + sz, y + sz, paint)
-            paint.color = Color.WHITE
-            canvas.drawRect(x, y, x + sz * 0.45f, y + sz * 0.45f, paint)
         }
     }
 
     /**
-     * Animated Concert Stage Pedestal showing your equipped Diva bouncing on a 16-bit pixel turf floor
-     * beneath a glowing holographic stage spotlight beam!
+     * Animated Concert Stage Pedestal matching the Splash Screen grass & ?-block floor,
+     * showing your equipped Diva bouncing beneath a glowing holographic spotlight beam!
      */
     private class DivaStagePreviewView(context: Context) : View(context) {
         var character: PlayableCharacter = PlayableCharacter.MIKU
         var active: Boolean = true
+        var frameDelayMs: Long = 33L
         private val startMs = System.currentTimeMillis()
+        private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val beamPath = android.graphics.Path()
         private val dst = RectF()
         private val tileDst = RectF()
 
@@ -668,46 +726,58 @@ class MainMenuActivity : AppCompatActivity() {
             if (w <= 0f || h <= 0f) return
 
             val t = (System.currentTimeMillis() - startMs) / 1000f
+            val animFrame = (t * 8f).toInt()
             val cx = w * 0.5f
-            val floorY = h * 0.80f
+            val floorY = h * 0.78f
 
-            // Holographic concert spotlight cone from top
-            paint.shader = LinearGradient(
-                cx, 0f, cx, floorY,
-                Color.argb(65, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor)),
-                Color.argb(8, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor)),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(cx - w * 0.36f, 0f, cx + w * 0.36f, floorY, paint)
-            paint.shader = null
+            // Angled Holographic Concert Spotlight Cone matching Splash Screen!
+            beamPath.reset()
+            beamPath.moveTo(cx - w * 0.12f, 0f)
+            beamPath.lineTo(cx + w * 0.12f, 0f)
+            beamPath.lineTo(cx + w * 0.44f, floorY)
+            beamPath.lineTo(cx - w * 0.44f, floorY)
+            beamPath.close()
+            paint.color = Color.argb(46, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor))
+            canvas.drawPath(beamPath, paint)
 
             // Animated mini equalizer columns behind Diva
-            val eqCount = 9
-            val eqW = w * 0.78f
+            val eqCount = 10
+            val eqW = w * 0.84f
             val step = eqW / eqCount
             for (i in 0 until eqCount) {
-                val wave = abs(sin(t * 5.2 + i * 0.8)).toFloat()
-                val bh = h * (0.12f + wave * 0.36f)
+                val wave = abs(sin(t * 5.6 + i * 0.75)).toFloat()
+                val bh = h * (0.10f + wave * 0.34f)
                 val bx = cx - eqW * 0.5f + i * step
-                paint.color = Color.argb(58, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor))
+                paint.color = if (i % 2 == 0) {
+                    Color.argb(62, Color.red(character.hairColor), Color.green(character.hairColor), Color.blue(character.hairColor))
+                } else {
+                    Color.argb(46, 255, 77, 141)
+                }
                 canvas.drawRect(bx, floorY - bh, bx + step * 0.65f, floorY, paint)
             }
 
-            // Miniature 16-bit Melody Meadow grass-brick stage pedestal under Diva!
-            val groundTile = PixelArtSprites.getTile("GROUND", LevelTheme.MELODY_MEADOW)
-            val blockSz = (h - floorY).coerceIn(18f, 38f)
-            val blocks = 4
+            // Authentic 16-bit Grass & ?-Block Concert Stage Floor (matching Splash Screen!)
+            val grassTile = PixelArtSprites.getTile("GROUND_TOP", LevelTheme.MELODY_MEADOW, animFrame)
+            val qTile = PixelArtSprites.getTile("QUESTION", LevelTheme.MELODY_MEADOW, animFrame)
+            val blockSz = (h - floorY).coerceIn(20f, 40f)
+            val blocks = (w / blockSz).toInt().coerceAtLeast(4)
             val startX = cx - (blocks * blockSz) * 0.5f
             for (i in 0 until blocks) {
                 tileDst.set(startX + i * blockSz, floorY, startX + (i + 1) * blockSz + 0.5f, floorY + blockSz)
-                PixelArtSprites.drawScaled(canvas, groundTile, tileDst)
+                PixelArtSprites.drawScaled(canvas, if (i == blocks / 2) qTile else grassTile, tileDst)
             }
+
+            // Glowing Concert Halo Ring under Diva's feet!
+            paint.color = character.hairColor
+            paint.alpha = 90
+            canvas.drawOval(cx - w * 0.28f, floorY - 6f * density, cx + w * 0.28f, floorY + 6f * density, paint)
+            paint.alpha = 255
 
             // Crisp Animated Diva sprite bouncing on the pixel stage!
             val spriteH = h * 0.68f
             val spriteW = spriteH * (16f / 22f)
-            val bounce = abs(sin(t * 4.6)).toFloat() * h * 0.09f
-            val pose = when (((t * 4.6).toInt()) % 4) {
+            val bounce = abs(sin(t * 4.8)).toFloat() * h * 0.10f
+            val pose = when (((t * 4.8).toInt()) % 4) {
                 0 -> SpritePose.IDLE
                 1 -> SpritePose.WALK1
                 2 -> SpritePose.WALK2
@@ -717,7 +787,7 @@ class MainMenuActivity : AppCompatActivity() {
             dst.set(cx - spriteW * 0.5f, floorY - spriteH - bounce, cx + spriteW * 0.5f, floorY - bounce)
             PixelArtSprites.drawScaled(canvas, bmp, dst)
 
-            if (active && isAttachedToWindow) postInvalidateDelayed(40L)
+            if (active && isAttachedToWindow) postInvalidateDelayed(frameDelayMs)
         }
     }
 }

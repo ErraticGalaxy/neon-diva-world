@@ -35,6 +35,26 @@ enum class DifficultyMode(val id: String, val label: String, val startingLives: 
     }
 }
 
+enum class GraphicsQuality(
+    val id: String,
+    val label: String,
+    val summary: String,
+    val particleStride: Int,
+    val enableGlowAndSpotlights: Boolean,
+    val enableRichParallax: Boolean,
+    val menuFrameDelayMs: Long
+) {
+    LOW("low", "LOW (Max FPS)", "Performance mode • Reduced effects for smooth tablet FPS", 4, false, false, 60L),
+    REGULAR("regular", "REGULAR", "Balanced crisp 16-bit visuals & 60 FPS gameplay", 2, false, true, 33L),
+    HIGH("high", "HIGH (HD)", "Full particles, sweeping spotlights & vibrant glow", 1, true, true, 24L),
+    ULTRA_4K("ultra_4k", "ULTRA 4K", "Max clarity, neon concert bloom, lighting & 60 FPS UI", 1, true, true, 16L);
+
+    companion object {
+        fun fromId(id: String?): GraphicsQuality =
+            entries.firstOrNull { it.id == id } ?: REGULAR
+    }
+}
+
 class SettingsManager(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -92,6 +112,10 @@ class SettingsManager(context: Context) {
     var hapticsEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTICS, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
+
+    var graphicsQuality: GraphicsQuality
+        get() = GraphicsQuality.fromId(prefs.getString(KEY_GRAPHICS_QUALITY, GraphicsQuality.REGULAR.id))
+        set(value) = prefs.edit().putString(KEY_GRAPHICS_QUALITY, value.id).apply()
 
     var crtScanlines: Boolean
         get() = prefs.getBoolean(KEY_CRT_SCANLINES, true)
@@ -191,6 +215,7 @@ class SettingsManager(context: Context) {
             .remove(KEY_BUTTON_SCALE)
             .remove(KEY_BUTTON_OPACITY)
             .remove(KEY_HAPTICS)
+            .remove(KEY_GRAPHICS_QUALITY)
             .remove(KEY_CRT_SCANLINES)
             .remove(KEY_SCREEN_FLASH)
             .remove(KEY_HIGH_PARTICLES)
@@ -228,6 +253,7 @@ class SettingsManager(context: Context) {
         private const val KEY_BUTTON_SCALE = "button_scale"
         private const val KEY_BUTTON_OPACITY = "button_opacity"
         private const val KEY_HAPTICS = "haptics_enabled"
+        private const val KEY_GRAPHICS_QUALITY = "graphics_quality"
         private const val KEY_CRT_SCANLINES = "crt_scanlines"
         private const val KEY_SCREEN_FLASH = "screen_flash_effects"
         private const val KEY_HIGH_PARTICLES = "high_particles"

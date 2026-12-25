@@ -31,7 +31,7 @@ class CrashActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Super Miku Girls (Pre-Alpha) — Crash Report"
+            text = "Neon Diva World (Pre-Alpha) — Crash Report"
             setTextColor(Color.parseColor("#FF4D8D"))
             textSize = 18f
             typeface = Typeface.MONOSPACE

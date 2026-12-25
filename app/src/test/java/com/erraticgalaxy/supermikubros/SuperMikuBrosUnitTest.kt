@@ -111,6 +111,8 @@ class SuperMikuBrosUnitTest {
         assertEquals(4, com.erraticgalaxy.supermikubros.studio.StudioPalette.entries.size)
         assertEquals(4, com.erraticgalaxy.supermikubros.billing.CoinPack.entries.size)
         assertEquals(4, com.erraticgalaxy.supermikubros.billing.CoinPack.entries.map { it.sku }.toSet().size)
+        assertEquals(4, com.erraticgalaxy.supermikubros.data.GraphicsQuality.entries.size)
+        assertEquals(com.erraticgalaxy.supermikubros.data.GraphicsQuality.ULTRA_4K, com.erraticgalaxy.supermikubros.data.GraphicsQuality.fromId("ultra_4k"))
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.SHOP_REWARD_DP >= 50)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.REVIVE_LIVES >= 1)
         assertTrue(com.erraticgalaxy.supermikubros.ads.AdManager.INTERSTITIAL_EVERY_N_CLEARS >= 2)

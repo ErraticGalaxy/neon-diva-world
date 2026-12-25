@@ -11,14 +11,14 @@ android {
         applicationId = "com.erraticgalaxy.supermikubros"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.8.0-prealpha"
+        versionCode = 21
+        versionName = "0.9.0-prealpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Public GitHub repository used for in-app GitHub Releases auto-updates
         buildConfigField("String", "DEFAULT_GITHUB_OWNER", "\"ErraticGalaxy\"")
-        buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"super-miku-bros\"")
+        buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"neon-diva-world\"")
     }
 
     signingConfigs {

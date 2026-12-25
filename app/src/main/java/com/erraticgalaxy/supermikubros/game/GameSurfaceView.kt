@@ -741,10 +741,11 @@ class GameSurfaceView @JvmOverloads constructor(
             canvas.drawCircle(px + r, py + r, r * 0.85f, shapePaint)
         }
 
-        // 8. Particles & Floating Score Popups
-        val highParticles = settings.highParticles
+        // 8. Particles & Floating Score Popups (scaled by Graphics Quality preset!)
+        val gfx = settings.graphicsQuality
+        val stride = if (!settings.highParticles) max(2, gfx.particleStride) else gfx.particleStride
         for (idxPt in engine.particles.indices) {
-            if (!highParticles && (idxPt and 1) == 1) continue
+            if (stride > 1 && idxPt % stride != 0) continue
             val pt = engine.particles[idxPt]
             val px = pt.x * tilePx - camPx
             val py = pt.y * tilePx
@@ -757,13 +758,25 @@ class GameSurfaceView @JvmOverloads constructor(
                 canvas.drawText(glyph, px, py, hudPaint)
                 hudPaint.alpha = 255
             } else {
-                val sz = pt.size * tilePx
+                val sz = pt.size * tilePx * (if (gfx == com.erraticgalaxy.supermikubros.data.GraphicsQuality.ULTRA_4K) 1.15f else 1f)
                 shapePaint.color = pt.color
                 shapePaint.alpha = alpha
                 canvas.drawRect(px - sz * 0.5f, py - sz * 0.5f, px + sz * 0.5f, py + sz * 0.5f, shapePaint)
             }
         }
         shapePaint.alpha = 255
+
+        // 8b. Ultra 4K / High Concert Rim-Light Glow around active Diva
+        if (gfx.enableGlowAndSpotlights) {
+            val p = engine.player
+            val px = (p.x + p.width * 0.5f) * tilePx - camPx
+            val py = (p.y + p.height * 0.5f) * tilePx
+            val glowAlpha = if (gfx == com.erraticgalaxy.supermikubros.data.GraphicsQuality.ULTRA_4K) 46 else 26
+            shapePaint.color = engine.character.hairColor
+            shapePaint.alpha = glowAlpha
+            canvas.drawCircle(px, py, tilePx * (if (gfx == com.erraticgalaxy.supermikubros.data.GraphicsQuality.ULTRA_4K) 1.35f else 1.0f), shapePaint)
+            shapePaint.alpha = 255
+        }
 
         hudPaint.textSize = tilePx * 0.52f
         hudShadowPaint.textSize = hudPaint.textSize
@@ -776,8 +789,8 @@ class GameSurfaceView @JvmOverloads constructor(
         }
         hudPaint.color = Color.WHITE
 
-        // 9. Optional CRT Retro Scanlines (single GPU BitmapShader draw call!)
-        if (settings.crtScanlines) {
+        // 9. Optional CRT Retro Scanlines (auto-skipped on LOW performance mode)
+        if (settings.crtScanlines && gfx != com.erraticgalaxy.supermikubros.data.GraphicsQuality.LOW) {
             canvas.drawRect(0f, 0f, w, worldH, scanlineFillPaint)
         }
 

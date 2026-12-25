@@ -167,7 +167,35 @@ class SettingsActivity : AppCompatActivity() {
         leftCol.addView(controlsCard)
 
         // --- RIGHT COLUMN: Display, Performance & Gameplay + Updates ---
-        val visualCard = sectionCard("📺 DISPLAY, PERFORMANCE & GAMEPLAY", RetroUi.GOLD)
+        val visualCard = sectionCard("📺 DISPLAY, GRAPHICS & GAMEPLAY", RetroUi.GOLD)
+
+        val gfxSummary = RetroUi.retroBody(this, settings.graphicsQuality.summary, 9.5f, RetroUi.MIKU_CYAN).apply {
+            setPadding(0, 0, 0, RetroUi.dp(context, 6f))
+        }
+        val gfxBtn = RetroUi.retroButton(
+            this,
+            "✨ GRAPHICS: ${settings.graphicsQuality.label}",
+            RetroUi.MIKU_CYAN,
+            Color.parseColor("#133D48"),
+            textSizeSp = 11f
+        ) {}.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = RetroUi.dp(context, 4f)
+            }
+        }
+        gfxBtn.setOnClickListener {
+            ChiptuneEngine.playSfx(SfxType.MENU_MOVE)
+            val all = com.erraticgalaxy.supermikubros.data.GraphicsQuality.entries
+            val next = all[(settings.graphicsQuality.ordinal + 1) % all.size]
+            settings.graphicsQuality = next
+            settings.highParticles = next != com.erraticgalaxy.supermikubros.data.GraphicsQuality.LOW
+            settings.screenFlashEffects = next != com.erraticgalaxy.supermikubros.data.GraphicsQuality.LOW
+            gfxBtn.text = "✨ GRAPHICS: ${next.label}"
+            gfxSummary.text = next.summary
+        }
+        visualCard.addView(gfxBtn)
+        visualCard.addView(gfxSummary)
+
         visualCard.addView(buildToggle("Retro CRT Scanline Filter", settings.crtScanlines) { checked ->
             settings.crtScanlines = checked
         })

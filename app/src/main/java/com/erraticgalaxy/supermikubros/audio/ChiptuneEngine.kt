@@ -58,8 +58,13 @@ object ChiptuneEngine {
 
     @Volatile private var running = false
     @Volatile private var paused = false
+    @Volatile private var appBackgrounded = false
+    @Volatile private var liveTrack: AudioTrack? = null
     @Volatile private var currentTrack: MusicTrack = MusicTrack.NONE
     @Volatile private var trackRestartRequested = false
+
+    private val isEffectivelyPaused: Boolean
+        get() = paused || appBackgrounded
 
     @Volatile var musicVolume: Float = 0.75f
     @Volatile var sfxVolume: Float = 0.85f
@@ -337,6 +342,28 @@ object ChiptuneEngine {
 
     fun setPaused(isPaused: Boolean) {
         paused = isPaused
+        if (isEffectivelyPaused) {
+            pauseAndFlushLiveTrack()
+        }
+    }
+
+    fun setAppBackgrounded(backgrounded: Boolean) {
+        appBackgrounded = backgrounded
+        if (backgrounded) {
+            sfxQueue.clear()
+            pauseAndFlushLiveTrack()
+        }
+    }
+
+    private fun pauseAndFlushLiveTrack() {
+        val t = liveTrack ?: return
+        try {
+            if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                t.pause()
+                t.flush()
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     fun playMusic(track: MusicTrack, forceRestart: Boolean = false) {
@@ -348,7 +375,7 @@ object ChiptuneEngine {
     }
 
     fun playSfx(type: SfxType) {
-        if (muted || sfxVolume <= 0.01f) return
+        if (muted || sfxVolume <= 0.01f || appBackgrounded) return
         if (!running) start()
         val dur = when (type) {
             SfxType.JUMP -> 0.16f
@@ -401,6 +428,7 @@ object ChiptuneEngine {
             return
         }
 
+        liveTrack = track
         val buffer = ShortArray(CHUNK_SAMPLES)
         var leadPhase = 0.0
         var arpPhase = 0.0
@@ -409,14 +437,33 @@ object ChiptuneEngine {
         var stepTimer = 0f
         var stepIdx = 0
         var songFinished = false
+        var trackIsPaused = false
         val dt = 1f / SAMPLE_RATE
 
         try {
-            track.play()
+            if (!isEffectivelyPaused) {
+                track.play()
+            } else {
+                trackIsPaused = true
+            }
             while (running) {
-                if (paused) {
+                if (isEffectivelyPaused) {
+                    if (!trackIsPaused) {
+                        trackIsPaused = true
+                        try {
+                            track.pause()
+                            track.flush()
+                        } catch (_: Throwable) {
+                        }
+                    }
                     Thread.sleep(30)
                     continue
+                } else if (trackIsPaused) {
+                    trackIsPaused = false
+                    try {
+                        track.play()
+                    } catch (_: Throwable) {
+                    }
                 }
 
                 if (trackRestartRequested) {
@@ -529,6 +576,7 @@ object ChiptuneEngine {
         } catch (_: Throwable) {
             // Safe teardown
         } finally {
+            liveTrack = null
             try {
                 track.stop()
                 track.release()

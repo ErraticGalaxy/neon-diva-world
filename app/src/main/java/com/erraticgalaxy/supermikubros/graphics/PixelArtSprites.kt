@@ -35,6 +35,7 @@ object PixelArtSprites {
     )
 
     private val charCache = java.util.concurrent.ConcurrentHashMap<CharSpriteKey, Bitmap>()
+    private val uiCharCache = java.util.concurrent.ConcurrentHashMap<CharSpriteKey, Bitmap>()
     private val tileCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
 
     val pixelPaint = Paint().apply {
@@ -53,6 +54,23 @@ object PixelArtSprites {
         return charCache.getOrPut(key) {
             val base = buildCharacterBitmap(character, pose, firePower)
             if (facingRight) base else flipHorizontal(base)
+        }
+    }
+
+    /**
+     * Returns an 8x nearest-neighbor upscaled bitmap (128x176) so Android ImageViews
+     * display razor-sharp 16-bit pixel art without bilinear blur.
+     */
+    fun getCrispUiCharacterBitmap(
+        character: PlayableCharacter,
+        pose: SpritePose,
+        facingRight: Boolean,
+        firePower: Boolean
+    ): Bitmap {
+        val key = CharSpriteKey(character.id, pose, facingRight, firePower)
+        return uiCharCache.getOrPut(key) {
+            val raw = getCharacterSprite(character, pose, facingRight, firePower)
+            Bitmap.createScaledBitmap(raw, raw.width * 8, raw.height * 8, false)
         }
     }
 

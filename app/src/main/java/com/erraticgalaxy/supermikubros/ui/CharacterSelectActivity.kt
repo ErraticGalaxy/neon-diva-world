@@ -51,8 +51,13 @@ class CharacterSelectActivity : AppCompatActivity() {
                 2 -> SpritePose.WALK2
                 else -> SpritePose.JUMP
             }
-            val bmp = PixelArtSprites.getCharacterSprite(focusedChar, pose, facingRight = true, firePower = (animTick % 8) >= 6)
-            previewImg.setImageBitmap(bmp)
+            val bmp = PixelArtSprites.getCrispUiCharacterBitmap(focusedChar, pose, facingRight = true, firePower = (animTick % 8) >= 6)
+            previewImg.setImageDrawable(
+                android.graphics.drawable.BitmapDrawable(resources, bmp).apply {
+                    paint.isFilterBitmap = false
+                    paint.isAntiAlias = false
+                }
+            )
             handler.postDelayed(this, 240L)
         }
     }
@@ -246,7 +251,13 @@ class CharacterSelectActivity : AppCompatActivity() {
         card.addView(ribbon)
 
         val icon = ImageView(this).apply {
-            setImageBitmap(PixelArtSprites.getCharacterSprite(c, SpritePose.IDLE, facingRight = true, firePower = false))
+            val crispBmp = PixelArtSprites.getCrispUiCharacterBitmap(c, SpritePose.IDLE, facingRight = true, firePower = false)
+            setImageDrawable(
+                android.graphics.drawable.BitmapDrawable(resources, crispBmp).apply {
+                    paint.isFilterBitmap = false
+                    paint.isAntiAlias = false
+                }
+            )
             layoutParams = LinearLayout.LayoutParams(RetroUi.dp(context, 36f), RetroUi.dp(context, 48f)).apply {
                 marginEnd = RetroUi.dp(context, 8f)
             }
@@ -298,7 +309,13 @@ class CharacterSelectActivity : AppCompatActivity() {
         statBarsBox.addView(RetroUi.buildStatBarRow(this, "JMP", c.jumpStat, Color.parseColor("#FFD54F")))
         statBarsBox.addView(RetroUi.buildStatBarRow(this, "PWR", c.powerStat, Color.parseColor("#FF4D8D")))
 
-        previewImg.setImageBitmap(PixelArtSprites.getCharacterSprite(c, SpritePose.IDLE, facingRight = true, firePower = false))
+        val crispBmp = PixelArtSprites.getCrispUiCharacterBitmap(c, SpritePose.IDLE, facingRight = true, firePower = false)
+        previewImg.setImageDrawable(
+            android.graphics.drawable.BitmapDrawable(resources, crispBmp).apply {
+                paint.isFilterBitmap = false
+                paint.isAntiAlias = false
+            }
+        )
     }
 
     override fun onResume() {

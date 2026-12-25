@@ -163,7 +163,7 @@ class GameEngine(
     var timeRemaining: Float = 400f
     var cameraX: Float = 0f
     var animClock: Float = 0f
-    var phase: GamePhase = GamePhase.PLAYING
+    @Volatile var phase: GamePhase = GamePhase.PLAYING
     var phaseTimer: Float = 0f
     var flagSlideY: Float = 2.5f
     var bossDefeated: Boolean = false
@@ -1134,7 +1134,8 @@ class GameEngine(
         phaseTimer += dt
         player.vy += 30f * dt
         player.y += player.vy * dt
-        if (phaseTimer > 1.7f) {
+        val waitSec = if (lives <= 0) 0.95f else 1.45f
+        if (phaseTimer > waitSec) {
             if (lives > 0) {
                 // Reload current stage fresh
                 level = LevelLibrary.buildLevel(levelIndex)

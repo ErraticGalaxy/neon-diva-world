@@ -295,8 +295,8 @@ class SettingsActivity : AppCompatActivity() {
             text = label
             isChecked = initial
             setTextColor(RetroUi.TEXT_WHITE)
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
+            typeface = RetroUi.fontUiRegular(this@SettingsActivity)
+            textSize = 11f
             setOnCheckedChangeListener { _, checked ->
                 ChiptuneEngine.playSfx(SfxType.MENU_MOVE)
                 onChange(checked)

@@ -241,4 +241,24 @@ class LevelPlaytestUnitTest {
             assertTrue("${character.displayName} should easily clear 3-tile pit in World 1-1", crossedPit)
         }
     }
+
+    @Test
+    fun runningOutOfLivesTriggersGameOverPhaseAndCallback() {
+        val dt = 1f / 60f
+        val engine = GameEngine(character = PlayableCharacter.MIKU, startingLives = 1, enableAudio = false)
+        engine.loadLevel(0, resetScore = true, keepPower = false)
+        engine.score = 1200
+
+        var reportedScore = -1
+        engine.onGameOver = { finalScore -> reportedScore = finalScore }
+
+        // Fall into the first pit on last life
+        engine.player.x = 66f
+        engine.player.y = engine.level.height + 2.5f
+        repeat(90) { engine.step(dt, InputState()) }
+
+        assertEquals(0, engine.lives)
+        assertEquals(GamePhase.GAME_OVER, engine.phase)
+        assertEquals(1200, reportedScore)
+    }
 }

@@ -97,13 +97,17 @@ class SplashActivity : AppCompatActivity() {
             style = Paint.Style.STROKE
         }
         private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.MONOSPACE
-            isFakeBoldText = true
+            typeface = RetroUi.fontDisplay(context)
             textAlign = Paint.Align.CENTER
         }
+        private val titleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = RetroUi.fontDisplay(context)
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
         private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.MONOSPACE
-            isFakeBoldText = true
+            typeface = RetroUi.fontUiBold(context)
             textAlign = Paint.Align.CENTER
         }
         private val spriteDst = RectF()
@@ -203,17 +207,23 @@ class SplashActivity : AppCompatActivity() {
                 canvas.drawText(if (n % 2 == 0) "♪" else "♫", nx, ny, subPaint)
             }
 
-            // 3D Extruded Arcade Title Reveal
+            // 3D Outlined Bungee Arcade Title Reveal
             val fadeAlpha = ((elapsed / 0.45f).coerceIn(0f, 1f) * 255).toInt()
             val titleY = h * 0.67f
-            titlePaint.textSize = min(w, h) * 0.115f
-            titlePaint.color = Color.argb(fadeAlpha, 18, 8, 36)
-            canvas.drawText("SUPER MIKU BROS.", cx + 6f, titleY + 6f, titlePaint)
+            val tSize = min(w * 0.088f, h * 0.135f)
+            titlePaint.textSize = tSize
+            titleStrokePaint.textSize = tSize
+            titleStrokePaint.strokeWidth = (tSize * 0.16f).coerceAtLeast(6f)
+
+            titleStrokePaint.color = Color.argb(fadeAlpha, 8, 10, 22)
+            canvas.drawText("SUPER MIKU BROS.", cx + 5f, titleY + 6f, titleStrokePaint)
             titlePaint.color = Color.argb(fadeAlpha, 255, 77, 141)
             canvas.drawText("SUPER MIKU BROS.", cx + 3f, titleY + 3f, titlePaint)
+            titleStrokePaint.color = Color.argb(fadeAlpha, 12, 16, 36)
+            canvas.drawText("SUPER MIKU BROS.", cx, titleY, titleStrokePaint)
             titlePaint.shader = LinearGradient(
-                0f, titleY - titlePaint.textSize, 0f, titleY,
-                Color.parseColor("#B8FFF9"),
+                0f, titleY - tSize, 0f, titleY,
+                Color.parseColor("#D6FFFC"),
                 Color.parseColor("#39C5BB"),
                 Shader.TileMode.CLAMP
             )

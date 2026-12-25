@@ -93,6 +93,9 @@ class GameSurfaceView @JvmOverloads constructor(
         holder.addCallback(this)
         isFocusable = true
         isFocusableInTouchMode = true
+        val pixelFont = com.erraticgalaxy.supermikubros.ui.RetroUi.fontUiBold(context)
+        hudPaint.typeface = pixelFont
+        hudShadowPaint.typeface = pixelFont
         engine.onHaptic = { triggerHaptic() }
     }
 
@@ -578,6 +581,22 @@ class GameSurfaceView @JvmOverloads constructor(
         if (showControls) {
             drawHud(canvas, w, worldH, tilePx)
             drawTouchControls(canvas)
+
+            // Instant on-canvas GAME OVER visual backdrop if phase reached GAME_OVER
+            if (engine.phase == GamePhase.GAME_OVER) {
+                shapePaint.color = Color.argb(175, 18, 6, 16)
+                canvas.drawRect(0f, 0f, w, worldH, shapePaint)
+                hudPaint.textAlign = Paint.Align.CENTER
+                hudPaint.typeface = com.erraticgalaxy.supermikubros.ui.RetroUi.fontDisplay(context)
+                hudPaint.textSize = (min(w, worldH) * 0.14f).coerceIn(48f, 110f)
+                hudPaint.color = Color.parseColor("#0B0D1A")
+                canvas.drawText("GAME OVER", w * 0.5f + 5f, worldH * 0.52f + 5f, hudPaint)
+                hudPaint.color = Color.parseColor("#FF4D6D")
+                canvas.drawText("GAME OVER", w * 0.5f, worldH * 0.52f, hudPaint)
+                hudPaint.typeface = com.erraticgalaxy.supermikubros.ui.RetroUi.fontUiBold(context)
+                hudPaint.textAlign = Paint.Align.LEFT
+                hudPaint.color = Color.WHITE
+            }
         }
     }
 

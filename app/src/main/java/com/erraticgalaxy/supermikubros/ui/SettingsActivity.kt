@@ -9,7 +9,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -26,17 +25,14 @@ import com.erraticgalaxy.supermikubros.updater.GitHubUpdater
 import com.erraticgalaxy.supermikubros.updater.UpdateCheckResult
 
 /**
- * Full Settings & GitHub Releases Auto-Updater Screen.
- * Covers Audio, Phone/Tablet Touch Controls, Retro Visuals, Gameplay Difficulty, and Auto-Updates.
+ * Settings & One-Tap Update Screen.
+ * Covers Audio, Phone/Tablet Touch Controls, Retro Visuals, Gameplay Difficulty, and Updates.
  */
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
     private lateinit var updateStatusText: TextView
     private lateinit var checkUpdateBtn: Button
-    private lateinit var ownerEdit: EditText
-    private lateinit var repoEdit: EditText
-    private lateinit var tokenEdit: EditText
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,11 +53,10 @@ class SettingsActivity : AppCompatActivity() {
                 bottomMargin = RetroUi.dp(context, 10f)
             }
         }
-        topBar.addView(RetroUi.retroButton(this, "◀ SAVE & BACK", RetroUi.MIKU_TEAL, textSizeSp = 12f) {
-            saveRepoFields()
+        topBar.addView(RetroUi.retroButton(this, "◀ BACK", RetroUi.MIKU_TEAL, textSizeSp = 12f) {
             finish()
         })
-        topBar.addView(RetroUi.retroTitle(this, "  ⚙ SETTINGS & GITHUB AUTO-UPDATE", 18f, Color.parseColor("#A78BFA")).apply {
+        topBar.addView(RetroUi.retroTitle(this, "  ⚙ SETTINGS", 18f, Color.parseColor("#A78BFA")).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             gravity = Gravity.CENTER
         })
@@ -71,7 +66,6 @@ class SettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
-        // Two-column responsive layout (clean on both landscape phones & tablets!)
         val columns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -133,7 +127,7 @@ class SettingsActivity : AppCompatActivity() {
         })
         leftCol.addView(controlsCard)
 
-        // --- RIGHT COLUMN: Display & Gameplay + GitHub Auto-Update ---
+        // --- RIGHT COLUMN: Display & Gameplay + Updates ---
         val visualCard = sectionCard("📺 DISPLAY & GAMEPLAY", RetroUi.GOLD)
         visualCard.addView(buildToggle("Retro CRT Scanline Filter", settings.crtScanlines) { checked ->
             settings.crtScanlines = checked
@@ -156,64 +150,40 @@ class SettingsActivity : AppCompatActivity() {
         visualCard.addView(diffBtn)
         rightCol.addView(visualCard)
 
-        val updateCard = sectionCard("⬇ GITHUB RELEASES AUTO-UPDATE", Color.parseColor("#4ADE80"))
-        updateCard.addView(RetroUi.retroBody(this, "Current Version: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 12f, RetroUi.GOLD))
-        updateCard.addView(buildToggle("Auto-Check GitHub Releases on Launch", settings.autoCheckUpdates) { checked ->
+        val updateCard = sectionCard("⬇ UPDATES", Color.parseColor("#4ADE80"))
+        updateCard.addView(RetroUi.retroBody(this, "Installed Version: v${BuildConfig.VERSION_NAME}", 12f, RetroUi.GOLD).apply {
+            setPadding(0, 0, 0, RetroUi.dp(context, 4f))
+        })
+        updateCard.addView(buildToggle("Auto-Check for Updates on Launch", settings.autoCheckUpdates) { checked ->
             settings.autoCheckUpdates = checked
         })
         updateCard.addView(buildToggle("Include Pre-releases (Pre-Alpha / Alpha)", settings.includePrereleases) { checked ->
             settings.includePrereleases = checked
         })
 
-        updateCard.addView(RetroUi.retroBody(this, "GitHub Owner / Repository:", 11f, RetroUi.TEXT_MUTED).apply {
-            setPadding(0, RetroUi.dp(context, 4f), 0, RetroUi.dp(context, 4f))
-        })
-
-        val repoRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 6f)
-            }
-        }
-        ownerEdit = buildEditText(settings.githubOwner, "Owner").apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = RetroUi.dp(context, 6f)
-            }
-        }
-        repoEdit = buildEditText(settings.githubRepo, "Repository").apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
-        }
-        repoRow.addView(ownerEdit)
-        repoRow.addView(repoEdit)
-        updateCard.addView(repoRow)
-
-        tokenEdit = buildEditText(settings.githubToken, "Optional GitHub Token (private repos only)").apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = RetroUi.dp(context, 8f)
-            }
-        }
-        updateCard.addView(tokenEdit)
-
         checkUpdateBtn = RetroUi.retroButton(
             this,
-            "🔄 CHECK GITHUB RELEASES NOW",
+            "🔄 CHECK FOR UPDATES",
             Color.parseColor("#4ADE80"),
             Color.parseColor("#113325"),
-            textSizeSp = 12f
+            textSizeSp = 13f
         ) {
             runManualUpdateCheck()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = RetroUi.dp(context, 8f)
+            }
         }
         updateCard.addView(checkUpdateBtn)
 
         updateStatusText = RetroUi.retroBody(
             this,
             GitHubUpdater.cachedAvailableUpdate?.let { "Update v${it.versionName} is ready to install!" }
-                ?: "Ready to check GitHub Releases.",
+                ?: "Tap the button above to check for updates.",
             11f,
             RetroUi.TEXT_MUTED
         ).apply {
-            setPadding(0, RetroUi.dp(context, 6f), 0, 0)
+            setPadding(0, RetroUi.dp(context, 8f), 0, 0)
         }
         updateCard.addView(updateStatusText)
 
@@ -230,7 +200,7 @@ class SettingsActivity : AppCompatActivity() {
                     .show()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = RetroUi.dp(context, 10f)
+                    topMargin = RetroUi.dp(context, 12f)
                 }
             }
         )
@@ -241,34 +211,24 @@ class SettingsActivity : AppCompatActivity() {
         scroll.addView(columns)
         root.addView(scroll)
         setContentView(root)
-    }
-
-    private fun saveRepoFields() {
-        settings.githubOwner = ownerEdit.text.toString()
-        settings.githubRepo = repoEdit.text.toString()
-        settings.githubToken = tokenEdit.text.toString()
+        RetroUi.applyImmersiveFullscreen(this)
     }
 
     private fun runManualUpdateCheck() {
-        saveRepoFields()
         checkUpdateBtn.isEnabled = false
         updateStatusText.setTextColor(RetroUi.GOLD)
-        updateStatusText.text = "Checking github.com/${settings.githubOwner}/${settings.githubRepo}..."
+        updateStatusText.text = "Checking for updates..."
 
         Thread {
             val result = GitHubUpdater.checkForUpdate(
-                owner = settings.githubOwner,
-                repo = settings.githubRepo,
-                currentVersion = BuildConfig.VERSION_NAME,
-                includePrereleases = settings.includePrereleases,
-                authToken = settings.githubToken
+                includePrereleases = settings.includePrereleases
             )
             mainHandler.post {
                 checkUpdateBtn.isEnabled = true
                 when (result) {
                     is UpdateCheckResult.UpdateAvailable -> {
                         updateStatusText.setTextColor(Color.parseColor("#4ADE80"))
-                        updateStatusText.text = "New release v${result.release.versionName} found!"
+                        updateStatusText.text = "New version v${result.release.versionName} available!"
                         RetroUi.showUpdateDialog(this, result.release, result.currentVersion)
                     }
                     is UpdateCheckResult.UpToDate -> {
@@ -333,25 +293,6 @@ class SettingsActivity : AppCompatActivity() {
         box.addView(title)
         box.addView(seek)
         return box
-    }
-
-    private fun buildEditText(initial: String, hintText: String): EditText {
-        return EditText(this).apply {
-            setText(initial)
-            hint = hintText
-            setTextColor(RetroUi.TEXT_WHITE)
-            setHintTextColor(RetroUi.TEXT_MUTED)
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
-            isSingleLine = true
-            background = RetroUi.panelBackground(context, Color.parseColor("#0C1024"), Color.parseColor("#3B4778"), 6f, 1f)
-            setPadding(RetroUi.dp(context, 8f), RetroUi.dp(context, 6f), RetroUi.dp(context, 8f), RetroUi.dp(context, 6f))
-        }
-    }
-
-    override fun onPause() {
-        saveRepoFields()
-        super.onPause()
     }
 
     override fun onResume() {

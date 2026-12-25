@@ -199,10 +199,10 @@ class MainMenuActivity : AppCompatActivity() {
         }
         content.addView(secondaryRow)
 
-        // Footer version & GitHub updater info
+        // Footer version
         val footer = RetroUi.retroBody(
             this,
-            "v${BuildConfig.VERSION_NAME} • GitHub Auto-Update: ${settings.githubOwner}/${settings.githubRepo}",
+            "v${BuildConfig.VERSION_NAME} • Super Miku Bros.",
             10f,
             Color.parseColor("#CBD5E1")
         ).apply {
@@ -249,11 +249,7 @@ class MainMenuActivity : AppCompatActivity() {
         if (settings.autoCheckUpdates && GitHubUpdater.cachedAvailableUpdate == null) {
             Thread {
                 val res = GitHubUpdater.checkForUpdate(
-                    owner = settings.githubOwner,
-                    repo = settings.githubRepo,
-                    currentVersion = BuildConfig.VERSION_NAME,
-                    includePrereleases = settings.includePrereleases,
-                    authToken = settings.githubToken
+                    includePrereleases = settings.includePrereleases
                 )
                 if (res is UpdateCheckResult.UpdateAvailable) {
                     mainHandler.post { refreshUpdateBanner() }

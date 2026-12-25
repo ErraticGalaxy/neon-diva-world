@@ -56,11 +56,7 @@ class SplashActivity : AppCompatActivity() {
         if (settings.autoCheckUpdates) {
             Thread {
                 GitHubUpdater.checkForUpdate(
-                    owner = settings.githubOwner,
-                    repo = settings.githubRepo,
-                    currentVersion = BuildConfig.VERSION_NAME,
-                    includePrereleases = settings.includePrereleases,
-                    authToken = settings.githubToken
+                    includePrereleases = settings.includePrereleases
                 )
             }.start()
         }

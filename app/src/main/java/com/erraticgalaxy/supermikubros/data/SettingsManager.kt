@@ -83,22 +83,6 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean(KEY_INCLUDE_PRERELEASES, true)
         set(value) = prefs.edit().putBoolean(KEY_INCLUDE_PRERELEASES, value).apply()
 
-    var githubOwner: String
-        get() = prefs.getString(KEY_GH_OWNER, BuildConfig.DEFAULT_GITHUB_OWNER)
-            ?.trim()?.ifEmpty { BuildConfig.DEFAULT_GITHUB_OWNER }
-            ?: BuildConfig.DEFAULT_GITHUB_OWNER
-        set(value) = prefs.edit().putString(KEY_GH_OWNER, value.trim()).apply()
-
-    var githubRepo: String
-        get() = prefs.getString(KEY_GH_REPO, BuildConfig.DEFAULT_GITHUB_REPO)
-            ?.trim()?.ifEmpty { BuildConfig.DEFAULT_GITHUB_REPO }
-            ?: BuildConfig.DEFAULT_GITHUB_REPO
-        set(value) = prefs.edit().putString(KEY_GH_REPO, value.trim()).apply()
-
-    var githubToken: String
-        get() = prefs.getString(KEY_GH_TOKEN, "")?.trim() ?: ""
-        set(value) = prefs.edit().putString(KEY_GH_TOKEN, value.trim()).apply()
-
     var highScore: Int
         get() = prefs.getInt(KEY_HIGH_SCORE, 0)
         set(value) {
@@ -149,9 +133,6 @@ class SettingsManager(context: Context) {
         private const val KEY_DIFFICULTY = "difficulty"
         private const val KEY_AUTO_UPDATE = "auto_check_updates"
         private const val KEY_INCLUDE_PRERELEASES = "include_prereleases"
-        private const val KEY_GH_OWNER = "github_owner"
-        private const val KEY_GH_REPO = "github_repo"
-        private const val KEY_GH_TOKEN = "github_token"
         private const val KEY_HIGH_SCORE = "high_score"
         private const val KEY_LEVEL_CLEARED = "level_cleared"
         private const val KEY_LEVEL_SCORE = "level_score"

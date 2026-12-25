@@ -171,7 +171,6 @@ object RetroUi {
         container.addView(progressBar)
 
         val cancelled = AtomicBoolean(false)
-        val settings = SettingsManager(activity)
         val dialog = AlertDialog.Builder(activity)
             .setView(container)
             .setCancelable(true)
@@ -199,7 +198,6 @@ object RetroUi {
                     val result = GitHubUpdater.downloadApk(
                         context = activity,
                         release = release,
-                        authToken = settings.githubToken,
                         isCancelled = { cancelled.get() },
                         onProgress = { dl, total, pct ->
                             mainHandler.post {

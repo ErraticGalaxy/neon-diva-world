@@ -11,14 +11,24 @@ android {
         applicationId = "com.erraticgalaxy.supermikubros"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1-prealpha"
+        versionCode = 3
+        versionName = "0.1.2-prealpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Default GitHub repository used for in-app GitHub Releases auto-updates
+        // Public GitHub repository used for in-app GitHub Releases auto-updates
         buildConfigField("String", "DEFAULT_GITHUB_OWNER", "\"ErraticGalaxy\"")
         buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"super-miku-bros\"")
+    }
+
+    signingConfigs {
+        // Consistent dev/pre-alpha signing key so GitHub Actions builds can auto-update over each other seamlessly
+        getByName("debug") {
+            storeFile = file("dev-alpha.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -28,7 +38,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Fallback to debug keystore if no release keystore is configured locally
             signingConfig = signingConfigs.getByName("debug")
         }
     }

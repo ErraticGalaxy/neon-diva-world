@@ -23,7 +23,6 @@ data class ReleaseInfo(
     val htmlUrl: String,
     val isPrerelease: Boolean,
     val apkDownloadUrl: String?,
-    val apkApiAssetUrl: String?,
     val apkFileName: String?,
     val apkSizeBytes: Long
 )
@@ -35,9 +34,9 @@ sealed class UpdateCheckResult {
 }
 
 /**
- * GitHub Releases Auto-Updater for Android APKs.
+ * GitHub Releases Auto-Updater for Android APKs (public repository).
  * Supports both stable releases (/releases/latest) and pre-alpha/alpha pre-releases (/releases),
- * compares semantic versions including pre-release tags, downloads the .apk asset with progress,
+ * compares semantic versions including pre-release stages, downloads the .apk asset with progress,
  * and launches Android's PackageInstaller via FileProvider.
  */
 object GitHubUpdater {
@@ -54,7 +53,6 @@ object GitHubUpdater {
         val isPre = obj.optBoolean("prerelease", false)
 
         var bestApkUrl: String? = null
-        var bestApiAssetUrl: String? = null
         var bestApkName: String? = null
         var bestApkSize = 0L
 
@@ -64,13 +62,16 @@ object GitHubUpdater {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name", "")
                 val dlUrl = asset.optString("browser_download_url", "")
-                val apiUrl = asset.optString("url", "")
                 if (name.endsWith(".apk", ignoreCase = true) && dlUrl.isNotBlank()) {
-                    val isPreferred = name.contains("release", ignoreCase = true) ||
-                        name.contains("universal", ignoreCase = true)
+                    // Prefer debug APK during pre-releases and release/universal APK for stable releases
+                    val isPreferred = if (isPre) {
+                        name.contains("debug", ignoreCase = true)
+                    } else {
+                        name.contains("release", ignoreCase = true) ||
+                            name.contains("universal", ignoreCase = true)
+                    }
                     if (bestApkUrl == null || isPreferred) {
                         bestApkUrl = dlUrl
-                        bestApiAssetUrl = apiUrl.ifBlank { null }
                         bestApkName = name
                         bestApkSize = asset.optLong("size", 0L)
                         if (isPreferred) break
@@ -87,23 +88,15 @@ object GitHubUpdater {
             htmlUrl = htmlUrl,
             isPrerelease = isPre,
             apkDownloadUrl = bestApkUrl,
-            apkApiAssetUrl = bestApiAssetUrl,
             apkFileName = bestApkName,
             apkSizeBytes = bestApkSize
         )
     }
 
-    /**
-     * Parses a single GitHub Release JSON object (/releases/latest).
-     */
     fun parseLatestReleaseJson(jsonText: String): ReleaseInfo {
         return parseReleaseObject(JSONObject(jsonText))
     }
 
-    /**
-     * Parses a GitHub Releases JSON array (/releases) and returns the newest non-draft release
-     * (optionally including pre-releases for pre-alpha / alpha testing).
-     */
     fun parseReleasesListJson(jsonText: String, includePrereleases: Boolean): ReleaseInfo? {
         val arr = JSONArray(jsonText)
         val candidates = mutableListOf<ReleaseInfo>()
@@ -124,7 +117,7 @@ object GitHubUpdater {
     private fun prereleaseRank(tag: String): Int {
         val lower = tag.lowercase()
         return when {
-            lower.isEmpty() -> 100 // Stable release beats all pre-releases
+            lower.isEmpty() -> 100
             lower.startsWith("rc") -> 80
             lower.startsWith("beta") -> 60
             lower.startsWith("alpha") -> 40
@@ -133,11 +126,6 @@ object GitHubUpdater {
         }
     }
 
-    /**
-     * Returns > 0 if candidateVersion is newer than currentVersion, 0 if equal, < 0 if older.
-     * Supports pre-alpha, alpha, beta, rc, and stable semver:
-     *   0.1.0-prealpha < 0.1.0-prealpha.2 < 0.1.0-alpha.1 < 0.1.0-beta.1 < 0.1.0 < 1.0.0
-     */
     fun compareVersions(candidateVersion: String, currentVersion: String): Int {
         val cNorm = normalizeVersion(candidateVersion)
         val curNorm = normalizeVersion(currentVersion)
@@ -158,7 +146,6 @@ object GitHubUpdater {
         val rankCmp = prereleaseRank(cPre).compareTo(prereleaseRank(curPre))
         if (rankCmp != 0) return rankCmp
 
-        // Same stage (e.g. prealpha.2 vs prealpha.1, or alpha.2 vs alpha.1)
         val cNum = cPre.filter { it.isDigit() }.toIntOrNull() ?: 0
         val curNum = curPre.filter { it.isDigit() }.toIntOrNull() ?: 0
         if (cNum != curNum) return cNum.compareTo(curNum)
@@ -166,26 +153,16 @@ object GitHubUpdater {
         return cPre.compareTo(curPre, ignoreCase = true)
     }
 
-    /**
-     * Synchronously checks GitHub Releases for a newer version. Call from a background thread.
-     */
     fun checkForUpdate(
-        owner: String,
-        repo: String,
+        owner: String = BuildConfig.DEFAULT_GITHUB_OWNER,
+        repo: String = BuildConfig.DEFAULT_GITHUB_REPO,
         currentVersion: String = BuildConfig.VERSION_NAME,
-        includePrereleases: Boolean = true,
-        authToken: String = ""
+        includePrereleases: Boolean = true
     ): UpdateCheckResult {
-        val cleanOwner = owner.trim()
-        val cleanRepo = repo.trim()
-        if (cleanOwner.isEmpty() || cleanRepo.isEmpty()) {
-            return UpdateCheckResult.Error("GitHub owner/repo is not configured.")
-        }
-
         val apiUrl = if (includePrereleases) {
-            "https://api.github.com/repos/$cleanOwner/$cleanRepo/releases?per_page=10"
+            "https://api.github.com/repos/$owner/$repo/releases?per_page=10"
         } else {
-            "https://api.github.com/repos/$cleanOwner/$cleanRepo/releases/latest"
+            "https://api.github.com/repos/$owner/$repo/releases/latest"
         }
 
         var conn: HttpURLConnection? = null
@@ -196,9 +173,6 @@ object GitHubUpdater {
                 readTimeout = 9000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "SuperMikuBros-Android/${currentVersion}")
-                if (authToken.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer ${authToken.trim()}")
-                }
             }
 
             val code = conn.responseCode
@@ -211,7 +185,7 @@ object GitHubUpdater {
                         parseLatestReleaseJson(body)
                     }
                     if (release == null) {
-                        UpdateCheckResult.Error("No releases found yet for $cleanOwner/$cleanRepo.")
+                        UpdateCheckResult.Error("No releases published yet.")
                     } else if (compareVersions(release.versionName, currentVersion) > 0) {
                         cachedAvailableUpdate = release
                         UpdateCheckResult.UpdateAvailable(release, currentVersion)
@@ -220,11 +194,8 @@ object GitHubUpdater {
                         UpdateCheckResult.UpToDate(currentVersion, release.versionName)
                     }
                 }
-                404 -> UpdateCheckResult.Error(
-                    "No accessible releases found for $cleanOwner/$cleanRepo (if private, add a GitHub token in Settings or make repo public)."
-                )
-                401 -> UpdateCheckResult.Error("GitHub token is invalid or expired.")
-                403 -> UpdateCheckResult.Error("GitHub API rate limit reached. Try again shortly.")
+                404 -> UpdateCheckResult.Error("No releases found yet.")
+                403 -> UpdateCheckResult.Error("GitHub rate limit reached. Try again shortly.")
                 else -> UpdateCheckResult.Error("GitHub returned HTTP $code.")
             }
         } catch (e: Exception) {
@@ -234,22 +205,14 @@ object GitHubUpdater {
         }
     }
 
-    /**
-     * Downloads an APK from GitHub Releases into cache/updates with progress updates.
-     */
     fun downloadApk(
         context: Context,
         release: ReleaseInfo,
-        authToken: String = "",
         isCancelled: () -> Boolean,
         onProgress: (downloadedBytes: Long, totalBytes: Long, percent: Int) -> Unit
     ): Result<File> {
-        // Private repo assets must be downloaded via the API asset URL with octet-stream + Bearer token
-        val downloadUrl = if (authToken.isNotBlank() && release.apkApiAssetUrl != null) {
-            release.apkApiAssetUrl
-        } else {
-            release.apkDownloadUrl
-        } ?: return Result.failure(IllegalStateException("This GitHub Release does not contain an .apk asset."))
+        val downloadUrl = release.apkDownloadUrl
+            ?: return Result.failure(IllegalStateException("This release does not contain an .apk file."))
 
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updatesDir.listFiles()?.forEach { it.delete() }
@@ -265,10 +228,6 @@ object GitHubUpdater {
                 connectTimeout = 12000
                 readTimeout = 20000
                 setRequestProperty("User-Agent", "SuperMikuBros-Android/${BuildConfig.VERSION_NAME}")
-                if (authToken.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer ${authToken.trim()}")
-                    setRequestProperty("Accept", "application/octet-stream")
-                }
             }
 
             val code = conn.responseCode
